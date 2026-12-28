@@ -1,0 +1,113 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Integration tests for the ephemeral OpenWrt container.
+# Set OPENWRT_VERSION=24.10.8 (ipk) or 25.12.7 (apk, default).
+set -eu
+cd "$(dirname "$0")/.."
+
+OPENWRT_VERSION="${OPENWRT_VERSION:-25.12.7}"
+case "$OPENWRT_VERSION" in
+	25.12.7)
+		pkg_mgr=apk
+		pkg_ext=apk
+		;;
+	24.10.8)
+		pkg_mgr=opkg
+		pkg_ext=ipk
+		;;
+	*)
+		echo "Unsupported OPENWRT_VERSION: $OPENWRT_VERSION" >&2
+		exit 1
+		;;
+esac
+
+tmp="$(mktemp -d)"
+name="flash-monitor-test-$$"
+cleanup() {
+	docker rm -f "$name" >/dev/null 2>&1 || true
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+if [ -n "${TEST_IMAGE:-}" ]; then
+	image="$TEST_IMAGE"
+elif docker image inspect "owrt-${OPENWRT_VERSION}-test:latest" >/dev/null 2>&1; then
+	image="owrt-${OPENWRT_VERSION}-test:latest"
+else
+	base="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/x86/64"
+	rootfs="openwrt-${OPENWRT_VERSION}-x86-64-rootfs.tar.gz"
+	curl -fsSL "$base/sha256sums" -o "$tmp/sha256sums"
+	curl -fsSL "$base/$rootfs" -o "$tmp/$rootfs"
+	grep -F "$rootfs" "$tmp/sha256sums" | (cd "$tmp" && sha256sum -c -)
+	image="$(docker import "$tmp/$rootfs")"
+fi
+
+docker run -d --name "$name" -p 127.0.0.1:18982:80 "$image" \
+	/bin/sh -c 'mkdir -p /var/run/ubus /var/lock /tmp/etc /tmp/luci-sessions; sleep 900' >/dev/null
+run() { docker exec "$name" "$@"; }
+
+pkg_add() {
+	if [ "$pkg_mgr" = apk ]; then run apk add "$@"; else run opkg install "$@"; fi
+}
+pkg_add_local() {
+	if [ "$pkg_mgr" = apk ]; then run apk add --allow-untrusted "$@"; else run opkg install "$@"; fi
+}
+
+run sh -c 'mkdir -p /etc/config'
+if [ "$pkg_mgr" = apk ]; then
+	run sed -i -e '/\/video\//d' -e '/\/telephony\//d' -e '/\/routing\//d' /etc/apk/repositories.d/distfeeds.list 2>/dev/null || true
+	run apk update || run apk update || true
+else
+	run sed -i -e '/\/video\//d' -e '/\/telephony\//d' -e '/\/routing\//d' /etc/opkg/distfeeds.conf 2>/dev/null || true
+	run opkg update || run opkg update || true
+fi
+
+install_deps() {
+	pkg_add luci-base luci-theme-bootstrap uhttpd uhttpd-mod-ubus rpcd-mod-luci ucode-mod-uloop luci-mod-admin-full
+}
+install_deps || install_deps || install_deps
+run sh -c '[ ! -f /etc/uci-defaults/30_luci-theme-bootstrap ] || sh /etc/uci-defaults/30_luci-theme-bootstrap'
+
+app_pkg="${APP_PKG:-$(ls dist/luci-app-flash-monitor*."$pkg_ext" 2>/dev/null | head -n1)}"
+if [ ! -f "$app_pkg" ]; then
+	echo "Package not found in dist/. Build it first or set APP_PKG." >&2
+	exit 1
+fi
+docker cp "$app_pkg" "$name:/tmp/plugin.$pkg_ext"
+pkg_add_local "/tmp/plugin.$pkg_ext"
+
+run sh -c 'test -x /usr/libexec/flash-monitor && test -f /usr/share/flash-monitor/flash-monitor.uc && test -f /etc/config/flash-monitor'
+run sh -c 'test -f /usr/share/luci/menu.d/luci-app-flash-monitor.json && test -f /usr/share/rpcd/acl.d/luci-app-flash-monitor.json'
+run sh -c 'test -f /www/luci-static/resources/view/flash-monitor/status.js && test -f /www/luci-static/resources/view/flash-monitor/settings.js'
+
+docker cp tests/make_fixture.sh "$name:/tmp/make_fixture.sh"
+docker cp tests/fake-smartctl "$name:/tmp/fake-smartctl"
+docker cp tests/smart_nvme.json "$name:/tmp/smart_nvme.json"
+docker cp tests/smart_nvme_media.json "$name:/tmp/smart_nvme_media.json"
+docker cp tests/smart_ssd.json "$name:/tmp/smart_ssd.json"
+docker cp tests/board.uc "$name:/tmp/board.uc"
+python3 tests/test_helper.py "$name"
+
+# LuCI UI test with a fixture-backed helper
+TEST_PASSWORD="$(openssl rand -hex 16)"
+export TEST_PASSWORD
+printf '%s\n%s\n' "$TEST_PASSWORD" "$TEST_PASSWORD" | docker exec -i "$name" passwd root >/dev/null
+docker cp tests/fixture-wrapper "$name:/usr/libexec/flash-monitor"
+run chmod 0755 /usr/libexec/flash-monitor
+run sh /tmp/make_fixture.sh /tmp/fixture
+docker cp tests/ui_config "$name:/etc/config/flash-monitor"
+
+docker exec -d "$name" ubusd
+sleep 1
+docker exec -d "$name" rpcd
+docker exec -d "$name" ucode /tmp/board.uc
+docker exec -d "$name" uhttpd -f -p 0.0.0.0:80 -h /www -x /cgi-bin -u /ubus
+sleep 2
+
+if [ "${SKIP_UI:-0}" != "1" ]; then
+	NODE_PATH="${NODE_PATH:-/tmp/pw/node_modules}" node tests/e2e.cjs
+	run sh -c 'test -s /tmp/flash-monitor/state.json'
+	interval="$(run uci -q get flash-monitor.main.interval)"
+	[ "$interval" = "7200" ] || { echo "Expected interval 7200, got $interval" >&2; exit 1; }
+	echo "UI tests PASS"
+fi

@@ -1,0 +1,11 @@
+#!/bin/sh
+dev=""
+for arg in "$@"; do
+	dev="$arg"
+done
+case "${dev##*/}" in
+	nvme0|nvme0n1) cat /tmp/smart_nvme.json ;;
+	sda) cat /tmp/smart_ssd.json ;;
+	*) echo '{"smartctl":{"exit_status":2}}'; exit 2 ;;
+esac
+exit 0

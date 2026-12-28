@@ -1,0 +1,34 @@
+{
+	"admin/services/flash-monitor": {
+		"title": "闪存健康",
+		"order": 66,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-flash-monitor" ]
+		}
+	},
+	"admin/services/flash-monitor/status": {
+		"title": "状态",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "flash-monitor/status"
+		},
+		"depends": {
+			"acl": [ "luci-app-flash-monitor" ]
+		}
+	},
+	"admin/services/flash-monitor/settings": {
+		"title": "告警设置",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "flash-monitor/settings"
+		},
+		"depends": {
+			"acl": [ "luci-app-flash-monitor" ]
+		}
+	}
+}

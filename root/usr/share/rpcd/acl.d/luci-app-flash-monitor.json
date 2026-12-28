@@ -1,0 +1,14 @@
+{
+	"luci-app-flash-monitor": {
+		"description": "查看闪存健康状态并配置告警",
+		"read": {
+			"file": {
+				"/usr/libexec/flash-monitor": [ "exec" ]
+			},
+			"uci": [ "flash-monitor" ]
+		},
+		"write": {
+			"uci": [ "flash-monitor" ]
+		}
+	}
+}

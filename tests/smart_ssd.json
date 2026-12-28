@@ -1,0 +1,31 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": { "version": [7, 5], "exit_status": 0 },
+  "device": {
+    "name": "/dev/sda",
+    "type": "sat",
+    "protocol": "ATA",
+    "model_name": "Test SATA SSD",
+    "serial_number": "SATATEST001",
+    "firmware_version": "1.0"
+  },
+  "user_capacity": { "blocks": 1000215216, "bytes": 512110190592 },
+  "logical_block_size": 512,
+  "smart_status": { "passed": true },
+  "temperature": { "current": 38 },
+  "power_on_time": { "hours": 500 },
+  "ata_smart_attributes": {
+    "revision": 16,
+    "table": [
+      { "id": 5, "name": "Reallocated_Sector_Ct", "value": 100, "worst": 100, "thresh": 10, "raw": { "value": 2, "string": "2" } },
+      { "id": 9, "name": "Power_On_Hours", "value": 90, "worst": 90, "thresh": 0, "raw": { "value": 500, "string": "500" } },
+      { "id": 187, "name": "Reported_Uncorrect", "value": 100, "worst": 100, "thresh": 0, "raw": { "value": 1, "string": "1" } },
+      { "id": 194, "name": "Temperature_Celsius", "value": 62, "worst": 40, "thresh": 0, "raw": { "value": 38, "string": "38" } },
+      { "id": 197, "name": "Current_Pending_Sector", "value": 100, "worst": 100, "thresh": 0, "raw": { "value": 0, "string": "0" } },
+      { "id": 198, "name": "Offline_Uncorrectable", "value": 100, "worst": 100, "thresh": 0, "raw": { "value": 0, "string": "0" } },
+      { "id": 199, "name": "UDMA_CRC_Error_Count", "value": 200, "worst": 200, "thresh": 0, "raw": { "value": 3, "string": "3" } },
+      { "id": 231, "name": "SSD_Life_Left", "value": 30, "worst": 30, "thresh": 10, "raw": { "value": 0, "string": "30" } },
+      { "id": 241, "name": "Total_LBAs_Written", "value": 100, "worst": 100, "thresh": 0, "raw": { "value": 2000000, "string": "2000000" } }
+    ]
+  }
+}

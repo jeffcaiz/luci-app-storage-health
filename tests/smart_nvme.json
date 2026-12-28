@@ -1,0 +1,33 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": { "version": [7, 5], "exit_status": 0 },
+  "device": {
+    "name": "/dev/nvme0n1",
+    "type": "nvme",
+    "protocol": "NVMe",
+    "model_name": "Test NVMe 512GB",
+    "serial_number": "NVMETEST001",
+    "firmware_version": "1.0"
+  },
+  "user_capacity": { "blocks": 1000215216, "bytes": 512110190592 },
+  "smart_status": { "passed": true, "nvme": { "value": 0 } },
+  "temperature": { "current": 40 },
+  "power_on_time": { "hours": 1234 },
+  "nvme_smart_health_information_log": {
+    "critical_warning": 0,
+    "temperature": 40,
+    "available_spare": 100,
+    "available_spare_threshold": 10,
+    "percentage_used": 80,
+    "data_units_read": 1000000,
+    "data_units_written": 2000000,
+    "host_read_commands": 1000,
+    "host_write_commands": 2000,
+    "controller_busy_time": 100,
+    "power_cycles": 50,
+    "power_on_hours": 1234,
+    "unsafe_shutdowns": 5,
+    "media_errors": 0,
+    "num_err_log_entries": 0
+  }
+}

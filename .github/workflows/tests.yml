@@ -1,0 +1,70 @@
+name: Integration Tests
+
+on:
+  pull_request:
+    paths:
+      - 'htdocs/**'
+      - 'root/**'
+      - 'tests/**'
+      - 'Makefile'
+      - '.github/workflows/tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: OpenWrt ${{ matrix.openwrt }} Docker tests (${{ matrix.format }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - openwrt: '24.10.8'
+            format: 'ipk'
+          - openwrt: '25.12.7'
+            format: 'apk'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build unsigned ${{ matrix.format }} via official OpenWrt ${{ matrix.openwrt }} SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://downloads.openwrt.org/releases/${{ matrix.openwrt }}/targets/x86/64"
+          curl -fsSL "$base/sha256sums" -o /tmp/sdk.sha256sums
+          sdk_name=$(awk '/openwrt-sdk-.*Linux-x86_64\.tar\.(zst|xz)/ { print $2 }' /tmp/sdk.sha256sums | sed 's/^\*//' | head -n1)
+          test -n "$sdk_name"
+          curl -fsSL "$base/$sdk_name" -o "/tmp/$sdk_name"
+          grep -F "$sdk_name" /tmp/sdk.sha256sums | (cd /tmp && sha256sum -c -)
+          mkdir -p /tmp/sdk
+          tar --strip-components=1 -xaf "/tmp/$sdk_name" -C /tmp/sdk
+          cd /tmp/sdk
+          ./scripts/feeds update base luci
+          pkg_dir="feeds/luci/applications/luci-app-flash-monitor"
+          mkdir -p "$pkg_dir"
+          cp -a "${GITHUB_WORKSPACE}/Makefile" \
+                "${GITHUB_WORKSPACE}/htdocs" \
+                "${GITHUB_WORKSPACE}/root" \
+                "$pkg_dir/"
+          sed -i "/^include \.\.\/\.\.\/luci\.mk/i PKG_VERSION:=0.1.0\nPKG_RELEASE:=1" "$pkg_dir/Makefile"
+          ./scripts/feeds update -i
+          ./scripts/feeds install luci-app-flash-monitor
+          printf 'CONFIG_PACKAGE_luci-app-flash-monitor=m\n' >> .config
+          make defconfig
+          make package/luci-app-flash-monitor/compile V=s
+          mkdir -p "${GITHUB_WORKSPACE}/dist"
+          find bin/packages -type f -name 'luci-app-flash-monitor*.${{ matrix.format }}' \
+            -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
+
+      - name: Install playwright-core
+        run: npm --prefix /tmp/pw install --no-save playwright-core
+
+      - name: Run integration tests
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+          OPENWRT_VERSION: ${{ matrix.openwrt }}
+        run: sh tests/run.sh
