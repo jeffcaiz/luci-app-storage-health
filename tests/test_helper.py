@@ -103,7 +103,7 @@ chmod +x /tmp/notify.sh""")
     assert data["ok"] is True
     assert data["overall"]["level"] == "normal", data["overall"]
     assert data["overall"]["device_count"] == 4, data["overall"]
-    assert data.get("hints") and "smartmontools" in data["hints"][0], data.get("hints")
+    assert data.get("hints") and "smartctl_missing" in data["hints"], data.get("hints")
     emmc = device_by_id(data, "emmc:mmcblk0")
     assert emmc["manufacturer"] == "Samsung"
     assert emmc["capacity"] == "128 GB"

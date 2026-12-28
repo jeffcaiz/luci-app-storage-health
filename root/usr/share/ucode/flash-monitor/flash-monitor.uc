@@ -10,12 +10,12 @@ const WEBHOOK_FILE = STATE_DIR + '/webhook.json';
 const SYSROOT = getenv('FLASH_MONITOR_SYSROOT') || '';
 
 const LEVEL_RANK = { normal: 0, attention: 1, warning: 2, critical: 3 };
-const LEVEL_LABEL = { normal: '正常', attention: '注意', warning: '警告', critical: '危险' };
+const LEVEL_LABEL = { normal: 'Normal', attention: 'Attention', warning: 'Warning', critical: 'Critical' };
 const SUGGESTIONS = {
-	normal: '当前状态正常，建议保持定期备份。',
-	attention: '建议关注寿命变化，适当减少日志、下载、Docker 等高频写入。',
-	warning: '建议尽快备份配置和重要数据，检查并减少高频写入任务。',
-	critical: '建议立即备份配置和重要数据，并准备更换或迁移存储设备。'
+	normal: 'The storage device is healthy. Keep regular backups.',
+	attention: 'Monitor wear and reduce high-frequency writes such as logs, downloads, or Docker data.',
+	warning: 'Back up configuration and important data soon, and review high-frequency write tasks.',
+	critical: 'Back up configuration and important data immediately and prepare to replace or migrate the storage device.'
 };
 
 const MID_NAMES = {
@@ -196,7 +196,7 @@ function base_name(path) {
 
 function fmt_bytes(bytes) {
 	if (bytes == null)
-		return '未知';
+		return 'Unknown';
 	if (bytes <= 0)
 		return '0 B';
 	if (bytes >= 1073741824)
@@ -210,7 +210,7 @@ function fmt_bytes(bytes) {
 
 function fmt_capacity(bytes) {
 	if (bytes == null || bytes <= 0)
-		return '未知';
+		return 'Unknown';
 	let gb = bytes / 1000000000.0;
 	let tiers = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048];
 	let best = tiers[0];
@@ -323,7 +323,7 @@ function public_alert_state(st) {
 
 function life_from_code(code) {
 	if (code == null)
-		return { code: null, raw: '未知', range: '未知', percent: 0, known: false };
+		return { code: null, raw: 'Unknown', range: 'Unknown', percent: 0, known: false };
 	if (code >= 1 && code <= 10)
 		return {
 			code: code,
@@ -333,30 +333,30 @@ function life_from_code(code) {
 			known: true
 		};
 	if (code == 11)
-		return { code: code, raw: '0x0b', range: '超过设计寿命', percent: 100, known: true };
-	return { code: code, raw: sprintf('0x%02x', code), range: '未知', percent: 0, known: false };
+		return { code: code, raw: '0x0b', range: 'Beyond design life', percent: 100, known: true };
+	return { code: code, raw: sprintf('0x%02x', code), range: 'Unknown', percent: 0, known: false };
 }
 
 function pre_eol_from_code(code) {
 	if (code == 1)
-		return { code: 1, raw: '0x01', status: '正常', known: true };
+		return { code: 1, raw: '0x01', status: 'Normal', known: true };
 	if (code == 2)
-		return { code: 2, raw: '0x02', status: '警告', known: true };
+		return { code: 2, raw: '0x02', status: 'Warning', known: true };
 	if (code == 3)
-		return { code: 3, raw: '0x03', status: '危险', known: true };
+		return { code: 3, raw: '0x03', status: 'Critical', known: true };
 	if (code == null)
-		return { code: null, raw: '未知', status: '未知', known: false };
-	return { code: code, raw: sprintf('0x%02x', code), status: '未知', known: false };
+		return { code: null, raw: 'Unknown', status: 'Unknown', known: false };
+	return { code: code, raw: sprintf('0x%02x', code), status: 'Unknown', known: false };
 }
 
 function ext_csd_label(rev) {
 	let k = '' + rev;
-	return exists(EXT_CSD_REV_LABELS, k) ? EXT_CSD_REV_LABELS[k] : '未知';
+	return exists(EXT_CSD_REV_LABELS, k) ? EXT_CSD_REV_LABELS[k] : 'Unknown';
 }
 
 function mmc_version_label(rev) {
 	let k = '' + rev;
-	return exists(MMC_VERSION_LABELS, k) ? MMC_VERSION_LABELS[k] : '未知';
+	return exists(MMC_VERSION_LABELS, k) ? MMC_VERSION_LABELS[k] : 'Unknown';
 }
 
 function source_belongs_to_dev(src, devname) {
@@ -537,14 +537,14 @@ function read_debugfs_extcsd(sys_name) {
 	return null;
 }
 
-function add_alert(dev, level, code, text) {
-	dev.alerts[length(dev.alerts)] = { level: level, code: code, text: text };
+function add_alert(dev, level, code, text, params) {
+	dev.alerts[length(dev.alerts)] = { level: level, code: code, text: text, params: params != null ? params : {} };
 	if (LEVEL_RANK[level] > LEVEL_RANK[dev.health_level])
 		dev.health_level = level;
 }
 
 function finalize_device(dev) {
-	dev.health_label = LEVEL_LABEL[dev.health_level] || '未知';
+	dev.health_label = LEVEL_LABEL[dev.health_level] || 'Unknown';
 	dev.suggestion = SUGGESTIONS[dev.health_level] || '';
 }
 
@@ -562,10 +562,11 @@ function add_life_alert(dev, label, info, cfg, code_a) {
 	if (level == null)
 		return;
 	let threshold = level == 'critical' ? cfg.crit_percent : (level == 'warning' ? cfg.warn_percent : 55);
-	let msg = label + ' 寿命估算 ' + info.range + '（约 ' + pct + '%），达到' +
-		(level == 'critical' ? '危险' : (level == 'warning' ? '警告' : '注意')) +
-		'阈值 ' + threshold + '%';
-	add_alert(dev, level, code_a ? 'emmc_life_a' : 'emmc_life_b', msg);
+	let slot = code_a ? 'A' : 'B';
+	let msg = sprintf('Life Time %s estimate %s (about %d%%), reached %s threshold %d%%',
+		slot, info.range, pct, LEVEL_LABEL[level], threshold);
+	add_alert(dev, level, code_a ? 'emmc_life_a' : 'emmc_life_b', msg,
+		{ slot: slot, percent: pct, threshold: threshold });
 }
 
 function collect_emmc(cfg, state, nextBaseline) {
@@ -633,9 +634,9 @@ function collect_emmc(cfg, state, nextBaseline) {
 			}
 		}
 		if (ext_rev == null)
-			ext_rev = '未知';
+			ext_rev = 'Unknown';
 		if (mmc_ver == null)
-			mmc_ver = '未知';
+			mmc_ver = 'Unknown';
 
 		if (raw_output == '')
 			raw_output = devbase + '/life_time: ' + (life_txt == null ? 'N/A' : life_txt) +
@@ -643,8 +644,8 @@ function collect_emmc(cfg, state, nextBaseline) {
 
 		let mid_raw = read_trim(devbase + '/manfid');
 		let mid_val = mid_raw == null ? null : parse_num_token(mid_raw);
-		let mid_display = mid_raw == null ? '未知' : mid_raw;
-		let manufacturer = '未知';
+		let mid_display = mid_raw == null ? 'Unknown' : mid_raw;
+		let manufacturer = 'Unknown';
 		if (mid_val != null) {
 			let key = '' + mid_val;
 			if (exists(MID_NAMES, key))
@@ -653,7 +654,7 @@ function collect_emmc(cfg, state, nextBaseline) {
 		}
 		let model = read_trim(devbase + '/name');
 		if (model == null || model == '')
-			model = '未知';
+			model = 'Unknown';
 
 		let sectors = read_int(sysbase + '/size');
 		let bytes = sectors == null ? null : sectors * 512;
@@ -674,7 +675,7 @@ function collect_emmc(cfg, state, nextBaseline) {
 			model: model,
 			mid: mid_display,
 			capacity: fmt_capacity(bytes),
-			used: used_bytes == null ? '未知' : fmt_bytes(used_bytes),
+			used: used_bytes == null ? 'Unknown' : fmt_bytes(used_bytes),
 			usable: fmt_bytes(bytes),
 			mmc_version: mmc_ver,
 			ext_csd_rev: ext_rev,
@@ -690,11 +691,13 @@ function collect_emmc(cfg, state, nextBaseline) {
 			pre_eol_status: pre_eol.status,
 			pre_eol_code: pre_eol.code,
 			health_level: 'normal',
-			health_label: '正常',
+			health_label: 'Normal',
 			suggestion: '',
 			alerts: [],
 			raw_output: raw_output,
 			telemetry_missing: (life_txt == null && pre_txt == null && mmc_parsed == null),
+			note_code: null,
+			note_arg: null,
 			note: null
 		};
 
@@ -703,11 +706,15 @@ function collect_emmc(cfg, state, nextBaseline) {
 		if (life_b.known)
 			add_life_alert(dev, 'Life Time B', life_b, cfg, false);
 		if (pre_eol.code == 3)
-			add_alert(dev, 'critical', 'emmc_pre_eol', 'Pre EOL 状态为危险（0x03），eMMC 接近寿命末期');
+			add_alert(dev, 'critical', 'emmc_pre_eol',
+				'Pre EOL status is critical (0x03); the eMMC is near end of life', { code: 3 });
 		else if (pre_eol.code == 2)
-			add_alert(dev, 'warning', 'emmc_pre_eol', 'Pre EOL 状态为警告（0x02），eMMC 寿命即将耗尽');
-		if (dev.telemetry_missing)
-			dev.note = '未读取到 eMMC 寿命数据（内核未提供 sysfs 字段，且未安装 mmc-utils）。';
+			add_alert(dev, 'warning', 'emmc_pre_eol',
+				'Pre EOL status is warning (0x02); the eMMC is approaching end of life', { code: 2 });
+		if (dev.telemetry_missing) {
+			dev.note_code = 'emmc_telemetry_missing';
+			dev.note = 'eMMC life time data is unavailable (kernel sysfs fields missing and mmc-utils not installed).';
+		}
 
 		finalize_device(dev);
 		devs[length(devs)] = dev;
@@ -809,7 +816,7 @@ function mtd_type_label(t) {
 		return 'NAND';
 	if (t == 'nor')
 		return 'NOR';
-	return t == null ? '未知' : t;
+	return t == null ? 'Unknown' : t;
 }
 
 function check_mtd_stats(dev, mtd, state, nextBaseline) {
@@ -821,14 +828,17 @@ function check_mtd_stats(dev, mtd, state, nextBaseline) {
 	if (prev != null) {
 		if (prev.bad_blocks != null && bad > prev.bad_blocks)
 			add_alert(dev, 'warning', 'mtd_bad_growth',
-				sprintf('MTD %s (mtd%d) 坏块数量增加：%d → %d', mtd.name, mtd.num, prev.bad_blocks, bad));
+				sprintf('MTD %s (mtd%d) bad block count increased: %d -> %d', mtd.name, mtd.num, prev.bad_blocks, bad),
+				{ name: mtd.name, num: mtd.num, prev: prev.bad_blocks, cur: bad });
 		if (prev.ecc_failures != null && eccf > prev.ecc_failures)
 			add_alert(dev, 'warning', 'mtd_ecc_growth',
-				sprintf('MTD %s (mtd%d) 不可纠正 ECC 错误增加：%d → %d', mtd.name, mtd.num, prev.ecc_failures, eccf));
+				sprintf('MTD %s (mtd%d) uncorrectable ECC errors increased: %d -> %d', mtd.name, mtd.num, prev.ecc_failures, eccf),
+				{ name: mtd.name, num: mtd.num, prev: prev.ecc_failures, cur: eccf });
 	}
 	if (eccf > 0 && (prev == null || prev.ecc_failures == null || eccf <= prev.ecc_failures))
 		add_alert(dev, 'warning', 'mtd_ecc_failure',
-			sprintf('MTD %s (mtd%d) 出现 %d 次不可纠正 ECC 错误', mtd.name, mtd.num, eccf));
+			sprintf('MTD %s (mtd%d) reported %d uncorrectable ECC error(s)', mtd.name, mtd.num, eccf),
+			{ name: mtd.name, num: mtd.num, count: eccf });
 
 	if (nextBaseline != null) {
 		if (nextBaseline.mtd == null)
@@ -867,9 +877,9 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 			name: u.name,
 			ubi_name: u.name,
 			mtd_num: mtd == null ? u.mtd_num : mtd.num,
-			mtd_name: mtd == null ? '未知' : mtd.name,
+			mtd_name: mtd == null ? 'Unknown' : mtd.name,
 			mtd_type: mtd == null ? null : mtd.type,
-			mtd_type_label: mtd == null ? '未知' : mtd_type_label(mtd.type),
+			mtd_type_label: mtd == null ? 'Unknown' : mtd_type_label(mtd.type),
 			capacity: fmt_bytes(mtd == null ? null : mtd.size),
 			eraseblock: fmt_bytes(u.eraseblock_size != null ? u.eraseblock_size : (mtd == null ? null : mtd.erasesize)),
 			total_eraseblocks: good,
@@ -888,35 +898,42 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 			mtd_ecc_strength: mtd == null ? null : mtd.ecc_strength,
 			mtd_bitflip_threshold: mtd == null ? null : mtd.bitflip_threshold,
 			health_level: 'normal',
-			health_label: '正常',
+			health_label: 'Normal',
 			suggestion: '',
 			alerts: [],
-			note: cfg.nand_pe_cycles > 0 ? null : '未配置 NAND 预计 P/E 次数，仅显示最大擦除计数，不换算寿命百分比。'
+			note_code: cfg.nand_pe_cycles > 0 ? null : 'nand_pe_cycles_unset',
+			note_arg: null,
+			note: cfg.nand_pe_cycles > 0 ? null : 'NAND P/E cycles are not configured; only max_ec is shown without a wear percentage.'
 		};
 
 		if (u.ro_mode == 1)
-			add_alert(dev, 'critical', 'ubi_ro_mode', 'UBI 已进入只读模式，闪存可能存在严重错误');
+			add_alert(dev, 'critical', 'ubi_ro_mode', 'UBI switched to read-only mode; the flash may have serious errors');
 		for (let vi = 0; vi < length(u.volumes); vi++) {
 			if (u.volumes[vi].corrupted == 1)
-				add_alert(dev, 'critical', 'ubi_vol_corrupted', 'UBI 卷 ' + u.volumes[vi].name + ' 已损坏');
+				add_alert(dev, 'critical', 'ubi_vol_corrupted',
+					'UBI volume ' + u.volumes[vi].name + ' is corrupted', { volume: u.volumes[vi].name });
 		}
 		if (bad > 0 && reserve == 0)
 			add_alert(dev, 'critical', 'ubi_bad_reserve',
-				sprintf('UBI 坏块储备已耗尽（坏块 %d 个，储备 0）', bad));
+				sprintf('UBI bad block reserve is exhausted (%d bad block(s), 0 reserved)', bad),
+				{ bad: bad });
 		if (bad > 0 && total_pebs > 0) {
 			if (bad_ratio >= cfg.nand_bad_ratio_crit)
 				add_alert(dev, 'critical', 'ubi_bad_ratio',
-					sprintf('UBI 坏块占比 %.2f%%（%d/%d），达到危险阈值 %s%%', bad_ratio, bad, total_pebs, cfg.nand_bad_ratio_crit));
+					sprintf('UBI bad block ratio %.2f%% (%d/%d), reached critical threshold %s%%', bad_ratio, bad, total_pebs, cfg.nand_bad_ratio_crit),
+					{ ratio: bad_ratio, bad: bad, total: total_pebs, threshold: cfg.nand_bad_ratio_crit });
 			else if (bad_ratio >= cfg.nand_bad_ratio_warn)
 				add_alert(dev, 'warning', 'ubi_bad_ratio',
-					sprintf('UBI 坏块占比 %.2f%%（%d/%d），达到警告阈值 %s%%', bad_ratio, bad, total_pebs, cfg.nand_bad_ratio_warn));
+					sprintf('UBI bad block ratio %.2f%% (%d/%d), reached warning threshold %s%%', bad_ratio, bad, total_pebs, cfg.nand_bad_ratio_warn),
+					{ ratio: bad_ratio, bad: bad, total: total_pebs, threshold: cfg.nand_bad_ratio_warn });
 		}
 
 		let key = u.name;
 		let prev = (state.baseline && state.baseline.ubi && exists(state.baseline.ubi, key)) ? state.baseline.ubi[key] : null;
 		if (prev != null && prev.bad_peb_count != null && bad > prev.bad_peb_count)
 			add_alert(dev, 'warning', 'ubi_bad_growth',
-				sprintf('UBI %s 坏块数量增加：%d → %d', u.name, prev.bad_peb_count, bad));
+				sprintf('UBI %s bad block count increased: %d -> %d', u.name, prev.bad_peb_count, bad),
+				{ prev: prev.bad_peb_count, cur: bad });
 		if (nextBaseline != null) {
 			if (nextBaseline.ubi == null)
 				nextBaseline.ubi = {};
@@ -926,16 +943,19 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 		if (wear != null) {
 			if (wear >= cfg.crit_percent)
 				add_alert(dev, 'critical', 'ubi_wear',
-					sprintf('最大擦除计数 %d 约为预计 P/E 次数 %d 的 %.1f%%，达到危险阈值 %s%%',
-						u.max_ec, cfg.nand_pe_cycles, wear, cfg.crit_percent));
+					sprintf('Max erase count %d is %.1f%% of estimated %d P/E cycles, reached critical threshold %s%%',
+						u.max_ec, wear, cfg.nand_pe_cycles, cfg.crit_percent),
+					{ max_ec: u.max_ec, cycles: cfg.nand_pe_cycles, wear: wear, threshold: cfg.crit_percent });
 			else if (wear >= cfg.warn_percent)
 				add_alert(dev, 'warning', 'ubi_wear',
-					sprintf('最大擦除计数 %d 约为预计 P/E 次数 %d 的 %.1f%%，达到警告阈值 %s%%',
-						u.max_ec, cfg.nand_pe_cycles, wear, cfg.warn_percent));
+					sprintf('Max erase count %d is %.1f%% of estimated %d P/E cycles, reached warning threshold %s%%',
+						u.max_ec, wear, cfg.nand_pe_cycles, cfg.warn_percent),
+					{ max_ec: u.max_ec, cycles: cfg.nand_pe_cycles, wear: wear, threshold: cfg.warn_percent });
 			else if (wear >= 55)
 				add_alert(dev, 'attention', 'ubi_wear',
-					sprintf('最大擦除计数 %d 约为预计 P/E 次数 %d 的 %.1f%%',
-						u.max_ec, cfg.nand_pe_cycles, wear));
+					sprintf('Max erase count %d is %.1f%% of estimated %d P/E cycles',
+						u.max_ec, wear, cfg.nand_pe_cycles),
+					{ max_ec: u.max_ec, cycles: cfg.nand_pe_cycles, wear: wear, threshold: 55 });
 		}
 
 		if (mtd != null)
@@ -967,7 +987,7 @@ function collect_mtd_group(cat, cfg, state, nextBaseline, mtdList, skipIndices) 
 		name: cat == 'nor' ? 'NOR Flash' : 'NAND Flash',
 		mtd_type: group[0].type,
 		mtd_type_label: mtd_type_label(group[0].type),
-		capacity: '未知',
+		capacity: 'Unknown',
 		partition_count: length(group),
 		partitions: [],
 		total_blocks: 0,
@@ -980,12 +1000,14 @@ function collect_mtd_group(cat, cfg, state, nextBaseline, mtdList, skipIndices) 
 		wear_configured: false,
 		volumes: null,
 		health_level: 'normal',
-		health_label: '正常',
+		health_label: 'Normal',
 		suggestion: '',
 		alerts: [],
+		note_code: cat == 'nor' ? 'nor_no_wear' : 'nand_no_ubi',
+		note_arg: null,
 		note: cat == 'nor'
-			? 'NOR 闪存没有磨损计数，仅监控坏块与 ECC 错误。'
-			: '未检测到 UBI，无法读取磨损均衡擦除计数（max_ec）。'
+			? 'NOR flash has no wear counters; only bad blocks and ECC errors are monitored.'
+			: 'No UBI device was found, so wear-leveling erase counters (max_ec) are unavailable.'
 	};
 
 	let total_size = 0;
@@ -1031,10 +1053,12 @@ function collect_mtd_group(cat, cfg, state, nextBaseline, mtdList, skipIndices) 
 	if (total_bad > 0 && total_blocks > 0) {
 		if (ratio >= cfg.nand_bad_ratio_crit)
 			add_alert(dev, 'critical', 'mtd_bad_ratio',
-				sprintf('MTD 坏块占比 %.2f%%（%d/%d），达到危险阈值 %s%%', ratio, total_bad, total_blocks, cfg.nand_bad_ratio_crit));
+				sprintf('MTD bad block ratio %.2f%% (%d/%d), reached critical threshold %s%%', ratio, total_bad, total_blocks, cfg.nand_bad_ratio_crit),
+				{ ratio: ratio, bad: total_bad, total: total_blocks, threshold: cfg.nand_bad_ratio_crit });
 		else if (ratio >= cfg.nand_bad_ratio_warn)
 			add_alert(dev, 'warning', 'mtd_bad_ratio',
-				sprintf('MTD 坏块占比 %.2f%%（%d/%d），达到警告阈值 %s%%', ratio, total_bad, total_blocks, cfg.nand_bad_ratio_warn));
+				sprintf('MTD bad block ratio %.2f%% (%d/%d), reached warning threshold %s%%', ratio, total_bad, total_blocks, cfg.nand_bad_ratio_warn),
+				{ ratio: ratio, bad: total_bad, total: total_blocks, threshold: cfg.nand_bad_ratio_warn });
 	}
 
 	finalize_device(dev);
@@ -1103,8 +1127,8 @@ function smart_find_wear_attr(table) {
 function smart_nvme_critical_warning_text(cw) {
 	let bits = [1, 2, 4, 8, 16, 32];
 	let names = [
-		'可用备用块低于阈值', '温度超过阈值', '可靠性降级',
-		'只读模式', '易失性存储备份失败', '持久化存储区域只读'
+		'available spare below threshold', 'temperature above threshold', 'reliability degraded',
+		'read-only mode', 'volatile memory backup failed', 'persistent memory region read-only'
 	];
 	let parts = [];
 	let critical = false;
@@ -1116,10 +1140,10 @@ function smart_nvme_critical_warning_text(cw) {
 		}
 	}
 	if (length(parts) == 0)
-		parts[0] = sprintf('未知警告位 0x%x', cw);
+		parts[0] = sprintf('unknown warning bit 0x%x', cw);
 	return {
 		level: critical ? 'critical' : 'warning',
-		text: 'NVMe Critical Warning：' + join('、', parts)
+		text: 'NVMe Critical Warning: ' + join(', ', parts)
 	};
 }
 
@@ -1127,16 +1151,19 @@ function add_smart_wear_alerts(dev, cfg) {
 	if (dev.wear_percent == null)
 		return;
 	let pct = dev.wear_percent;
-	let label = dev.wear_source ? ('（' + dev.wear_source + '）') : '';
+	let label = dev.wear_source ? (' (' + dev.wear_source + ')') : '';
 	if (pct >= cfg.crit_percent)
 		add_alert(dev, 'critical', 'smart_wear',
-			sprintf('SMART 已用寿命百分比 %.1f%%%s，达到危险阈值 %s%%', pct, label, cfg.crit_percent));
+			sprintf('SMART used life %.1f%%%s, reached critical threshold %s%%', pct, label, cfg.crit_percent),
+			{ pct: pct, source: dev.wear_source, threshold: cfg.crit_percent });
 	else if (pct >= cfg.warn_percent)
 		add_alert(dev, 'warning', 'smart_wear',
-			sprintf('SMART 已用寿命百分比 %.1f%%%s，达到警告阈值 %s%%', pct, label, cfg.warn_percent));
+			sprintf('SMART used life %.1f%%%s, reached warning threshold %s%%', pct, label, cfg.warn_percent),
+			{ pct: pct, source: dev.wear_source, threshold: cfg.warn_percent });
 	else if (pct >= 55)
 		add_alert(dev, 'attention', 'smart_wear',
-			sprintf('SMART 已用寿命百分比 %.1f%%%s', pct, label));
+			sprintf('SMART used life %.1f%%%s', pct, label),
+			{ pct: pct, source: dev.wear_source, threshold: 55 });
 }
 
 function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
@@ -1173,7 +1200,7 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 
 	let model = devinfo.model_name != null ? ('' + devinfo.model_name) : read_trim('/sys/class/block/' + nm + '/device/model');
 	if (model == null || model == '')
-		model = '未知';
+		model = 'Unknown';
 
 	let dev = {
 		id: 'smart:' + nm,
@@ -1206,9 +1233,11 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		crc_errors: null,
 		standby: false,
 		health_level: 'normal',
-		health_label: '正常',
+		health_label: 'Normal',
 		suggestion: '',
 		alerts: [],
+		note_code: null,
+		note_arg: null,
 		note: null
 	};
 
@@ -1225,7 +1254,9 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 	let has_smart_payload = (data.smart_status != null) || (nvme_log != null) || (length(table) > 0);
 	if (!has_smart_payload && (power_mode == 'standby' || power_mode == 'sleep' || power_mode == 'idle')) {
 		dev.standby = true;
-		dev.note = '磁盘处于' + power_mode + '状态，已使用 -n standby 跳过 SMART 读取，避免唤醒磁盘。';
+		dev.note_code = 'smart_standby';
+		dev.note_arg = power_mode;
+		dev.note = 'Disk is in ' + power_mode + ' state; skipped SMART read with -n standby to avoid waking it.';
 		finalize_device(dev);
 		return dev;
 	}
@@ -1235,7 +1266,7 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 	let next = {};
 
 	if (dev.smart_passed === false)
-		add_alert(dev, 'critical', 'smart_failed', 'SMART 整体健康检查未通过');
+		add_alert(dev, 'critical', 'smart_failed', 'SMART overall health check failed');
 
 	if (is_nvme) {
 		if (nvme_log != null) {
@@ -1259,20 +1290,23 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		add_smart_wear_alerts(dev, cfg);
 		if (dev.critical_warning != null && dev.critical_warning != 0) {
 			let cw = smart_nvme_critical_warning_text(dev.critical_warning);
-			add_alert(dev, cw.level, 'smart_critical_warning', cw.text);
+			add_alert(dev, cw.level, 'smart_critical_warning', cw.text, { cw: dev.critical_warning });
 		}
 		if (dev.available_spare != null && dev.available_spare_threshold != null &&
 		    dev.available_spare < dev.available_spare_threshold) {
 			add_alert(dev, 'warning', 'smart_spare',
-				sprintf('NVMe 可用备用块 %d%% 低于阈值 %d%%', dev.available_spare, dev.available_spare_threshold));
+				sprintf('NVMe available spare %d%% is below threshold %d%%', dev.available_spare, dev.available_spare_threshold),
+				{ spare: dev.available_spare, threshold: dev.available_spare_threshold });
 		}
 		if (dev.media_errors != null && dev.media_errors > 0) {
 			if (prev != null && prev.media_errors != null && dev.media_errors > prev.media_errors)
 				add_alert(dev, 'warning', 'smart_media_growth',
-					sprintf('NVMe 媒体错误增加：%d → %d', prev.media_errors, dev.media_errors));
+					sprintf('NVMe media errors increased: %d -> %d', prev.media_errors, dev.media_errors),
+					{ prev: prev.media_errors, cur: dev.media_errors });
 			else
 				add_alert(dev, 'warning', 'smart_media_errors',
-					sprintf('NVMe 媒体错误 %d 次', dev.media_errors));
+					sprintf('NVMe media errors: %d', dev.media_errors),
+					{ count: dev.media_errors });
 		}
 		next.media_errors = dev.media_errors == null ? 0 : dev.media_errors;
 	}
@@ -1322,39 +1356,54 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 				dev.wear_source = wear_attr.name != null ? ('' + wear_attr.name) : ('attr ' + wear_attr.id);
 			}
 		}
-		if (dev.wear_percent == null)
-			dev.note = '未识别到厂商寿命属性，仅依据 SMART 状态与错误计数评估。';
+		if (dev.wear_percent == null) {
+			dev.note_code = 'smart_no_wear_attr';
+			dev.note = 'No vendor wear attribute was recognized; evaluation uses SMART status and error counters only.';
+		}
 		add_smart_wear_alerts(dev, cfg);
 
 		let bad_parts = [];
 		if (dev.reallocated_sectors != null && dev.reallocated_sectors > 0)
-			bad_parts[length(bad_parts)] = '重映射 ' + dev.reallocated_sectors;
+			bad_parts[length(bad_parts)] = 'reallocated ' + dev.reallocated_sectors;
 		if (dev.pending_sectors != null && dev.pending_sectors > 0)
-			bad_parts[length(bad_parts)] = '待映射 ' + dev.pending_sectors;
+			bad_parts[length(bad_parts)] = 'pending ' + dev.pending_sectors;
 		if (dev.uncorrectable_sectors != null && dev.uncorrectable_sectors > 0)
-			bad_parts[length(bad_parts)] = '不可纠正 ' + dev.uncorrectable_sectors;
+			bad_parts[length(bad_parts)] = 'uncorrectable ' + dev.uncorrectable_sectors;
 		if (dev.reported_uncorrect != null && dev.reported_uncorrect > 0)
-			bad_parts[length(bad_parts)] = '报告错误 ' + dev.reported_uncorrect;
+			bad_parts[length(bad_parts)] = 'reported ' + dev.reported_uncorrect;
 		if (length(bad_parts) > 0)
 			add_alert(dev, 'warning', 'smart_bad_sectors',
-				'SMART 异常扇区计数：' + join(' / ', bad_parts));
+				'SMART sector error counts: ' + join(' / ', bad_parts),
+				{ reallocated: dev.reallocated_sectors, pending: dev.pending_sectors,
+				  uncorrectable: dev.uncorrectable_sectors, reported: dev.reported_uncorrect });
 		if (dev.crc_errors != null && dev.crc_errors > 0)
 			add_alert(dev, 'attention', 'smart_crc',
-				sprintf('SMART UDMA CRC 错误 %d 次（检查 SATA 线缆/接口）', dev.crc_errors));
+				sprintf('SMART UDMA CRC errors: %d (check SATA cable/connector)', dev.crc_errors),
+				{ count: dev.crc_errors });
 
 		if (prev != null) {
 			let grows = [];
-			if (prev.reallocated != null && dev.reallocated_sectors != null && dev.reallocated_sectors > prev.reallocated)
-				grows[length(grows)] = '重映射 ' + prev.reallocated + ' → ' + dev.reallocated_sectors;
-			if (prev.pending != null && dev.pending_sectors != null && dev.pending_sectors > prev.pending)
-				grows[length(grows)] = '待映射 ' + prev.pending + ' → ' + dev.pending_sectors;
-			if (prev.uncorrectable != null && dev.uncorrectable_sectors != null && dev.uncorrectable_sectors > prev.uncorrectable)
-				grows[length(grows)] = '不可纠正 ' + prev.uncorrectable + ' → ' + dev.uncorrectable_sectors;
-			if (prev.reported != null && dev.reported_uncorrect != null && dev.reported_uncorrect > prev.reported)
-				grows[length(grows)] = '报告错误 ' + prev.reported + ' → ' + dev.reported_uncorrect;
+			let changes = [];
+			if (prev.reallocated != null && dev.reallocated_sectors != null && dev.reallocated_sectors > prev.reallocated) {
+				grows[length(grows)] = 'reallocated ' + prev.reallocated + ' -> ' + dev.reallocated_sectors;
+				changes[length(changes)] = { metric: 'reallocated', prev: prev.reallocated, cur: dev.reallocated_sectors };
+			}
+			if (prev.pending != null && dev.pending_sectors != null && dev.pending_sectors > prev.pending) {
+				grows[length(grows)] = 'pending ' + prev.pending + ' -> ' + dev.pending_sectors;
+				changes[length(changes)] = { metric: 'pending', prev: prev.pending, cur: dev.pending_sectors };
+			}
+			if (prev.uncorrectable != null && dev.uncorrectable_sectors != null && dev.uncorrectable_sectors > prev.uncorrectable) {
+				grows[length(grows)] = 'uncorrectable ' + prev.uncorrectable + ' -> ' + dev.uncorrectable_sectors;
+				changes[length(changes)] = { metric: 'uncorrectable', prev: prev.uncorrectable, cur: dev.uncorrectable_sectors };
+			}
+			if (prev.reported != null && dev.reported_uncorrect != null && dev.reported_uncorrect > prev.reported) {
+				grows[length(grows)] = 'reported ' + prev.reported + ' -> ' + dev.reported_uncorrect;
+				changes[length(changes)] = { metric: 'reported', prev: prev.reported, cur: dev.reported_uncorrect };
+			}
 			if (length(grows) > 0)
 				add_alert(dev, 'warning', 'smart_sector_growth',
-					'SMART 异常扇区增加：' + join(' / ', grows));
+					'SMART sector errors increased: ' + join(' / ', grows),
+					{ changes: changes });
 		}
 
 		next.reallocated = dev.reallocated_sectors == null ? 0 : dev.reallocated_sectors;
@@ -1384,7 +1433,7 @@ function collect_smart(cfg, state, nextBaseline) {
 	if (smartctl == null)
 		smartctl = find_tool_in_path('smartctl');
 	if (smartctl == null) {
-		hints[length(hints)] = '检测到 NVMe/SATA 磁盘，但未安装 smartmontools（smartctl），无法读取 SMART 健康数据。可安装 smartmontools 后重试。';
+		hints[length(hints)] = 'smartctl_missing';
 		return out;
 	}
 
@@ -1437,10 +1486,10 @@ function collect_smart(cfg, state, nextBaseline) {
 
 function build_overall_summary(devices, alerts, level) {
 	if (length(devices) == 0)
-		return '未检测到 eMMC、NAND、NOR 或 SMART 磁盘设备。';
+		return 'No eMMC, NAND, NOR or SMART disk devices detected.';
 	if (length(alerts) == 0)
-		return '所有存储设备状态正常，建议保持定期备份。';
-	return sprintf('检测到 %d 条告警（最高等级：%s）。', length(alerts), LEVEL_LABEL[level]);
+		return 'All storage devices are healthy. Keep regular backups.';
+	return sprintf('Detected %d alert(s), highest level: %s.', length(alerts), LEVEL_LABEL[level]);
 }
 
 function collect(cfg, state, nextBaseline) {
@@ -1483,7 +1532,8 @@ function collect(cfg, state, nextBaseline) {
 				kind: dev.kind,
 				level: a.level,
 				code: a.code,
-				text: a.text
+				text: a.text,
+				params: a.params != null ? a.params : {}
 			};
 		}
 	}
@@ -1534,7 +1584,7 @@ function build_alert_message(res) {
 		if (a.level == 'warning' || a.level == 'critical')
 			parts[length(parts)] = a.device + ' ' + a.text;
 	}
-	return join('；', parts);
+	return join('; ', parts);
 }
 
 function send_syslog(level, message) {
@@ -1563,7 +1613,8 @@ function build_payload(res, level, message) {
 				kind: a.kind,
 				level: a.level,
 				code: a.code,
-				text: a.text
+				text: a.text,
+				params: a.params != null ? a.params : {}
 			};
 		}
 	}
@@ -1598,22 +1649,22 @@ function send_webhook(url, payload_file) {
 		r = run_cmd(shq(uclient) + ' -q -O /dev/null --timeout 10 --header=' + shq('Content-Type: application/json') +
 			' --post-file=' + shq(payload_file) + ' ' + shq(url) + ' 2>&1');
 	} else {
-		return { ok: false, error: '未找到 curl / wget / uclient-fetch' };
+		return { ok: false, error: 'curl / wget / uclient-fetch not found' };
 	}
 	if (r.rc == 0)
 		return { ok: true, error: '' };
-	return { ok: false, error: 'HTTP 请求失败（exit ' + r.rc + '）：' + trim(r.output) };
+	return { ok: false, error: 'HTTP request failed (exit ' + r.rc + '): ' + trim(r.output) };
 }
 
 function send_notify_script(script, level, message, payload_file) {
 	if (substr(script, 0, 1) != '/')
-		return { ok: false, error: 'notify_script 必须是绝对路径' };
+		return { ok: false, error: 'notify_script must be an absolute path' };
 	if (fs.access(script, 'x') !== true)
-		return { ok: false, error: 'notify_script 不存在或不可执行：' + script };
+		return { ok: false, error: 'notify_script not found or not executable: ' + script };
 	let r = run_cmd(shq(script) + ' ' + shq(level) + ' ' + shq(message) + ' ' + shq(payload_file) + ' 2>&1');
 	if (r.rc == 0)
 		return { ok: true, error: '' };
-	return { ok: false, error: 'notify_script 执行失败（exit ' + r.rc + '）：' + trim(r.output) };
+	return { ok: false, error: 'notify_script failed (exit ' + r.rc + '): ' + trim(r.output) };
 }
 
 function send_notifications(cfg, level, message, res) {
@@ -1634,7 +1685,7 @@ function send_notifications(cfg, level, message, res) {
 		let url = cfg.webhook_url;
 		if (substr(url, 0, 7) != 'http://' && substr(url, 0, 8) != 'https://') {
 			delivered = false;
-			errors[length(errors)] = 'webhook_url 必须以 http:// 或 https:// 开头';
+			errors[length(errors)] = 'webhook_url must start with http:// or https://';
 		} else {
 			let r = send_webhook(url, payload_file);
 			if (!r.ok) {
@@ -1653,7 +1704,7 @@ function send_notifications(cfg, level, message, res) {
 	}
 
 	if (length(errors) > 0)
-		send_syslog('warning', '通知发送失败：' + join('；', errors));
+		send_syslog('warning', 'Failed to send notification: ' + join('; ', errors));
 
 	return { delivered: delivered, errors: errors };
 }
@@ -1687,7 +1738,7 @@ function run_check(cfg) {
 			delivered = nr.delivered;
 		}
 	} else if ((prev_level == 'warning' || prev_level == 'critical') && cfg.notify_recovery) {
-		message = '所有闪存设备已恢复正常。';
+		message = 'All storage devices have returned to normal.';
 		notify_kind = 'recovery';
 		attempted = true;
 		let nr = send_notifications(cfg, 'recovery', message, res);
@@ -1738,8 +1789,8 @@ try {
 		let res = run_check(cfg);
 		printf('%J\n', res);
 	} else {
-		printf('%J\n', { ok: false, error: 'invalid_action', message: '未知操作：' + action });
+		printf('%J\n', { ok: false, error: 'invalid_action', message: 'Unknown action: ' + action });
 	}
 } catch (e) {
-	printf('%J\n', { ok: false, error: 'internal_error', message: '' + e });
+	printf('%J\n', { ok: false, error: 'internal_error', message: 'Internal error: ' + e });
 }

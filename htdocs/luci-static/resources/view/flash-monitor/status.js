@@ -14,22 +14,36 @@ function levelClass(level) {
 
 function levelLabel(level) {
 	if (level === 'critical')
-		return '危险';
+		return _('Critical');
 	if (level === 'warning')
-		return '警告';
+		return _('Warning');
 	if (level === 'attention')
-		return '注意';
+		return _('Attention');
 	if (level === 'normal')
-		return '正常';
-	return level || '未知';
+		return _('Normal');
+	return _('Unknown');
+}
+
+function suggestionFor(level) {
+	if (level === 'critical')
+		return _('Back up configuration and important data immediately and prepare to replace or migrate the storage device.');
+	if (level === 'warning')
+		return _('Back up configuration and important data soon, and review high-frequency write tasks.');
+	if (level === 'attention')
+		return _('Monitor wear and reduce high-frequency writes such as logs, downloads, or Docker data.');
+	return _('The storage device is healthy. Keep regular backups.');
+}
+
+function val(v) {
+	return (v == null || v === '' || v === 'Unknown') ? _('Unknown') : v;
 }
 
 function fmtTime(ts) {
 	if (!ts)
-		return '无';
+		return _('None');
 	var d = new Date(Number(ts) * 1000);
 	if (isNaN(d.getTime()))
-		return '无';
+		return _('None');
 	function p2(n) { return (n < 10 ? '0' : '') + n; }
 	return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
 		p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
@@ -53,6 +67,207 @@ function progressClass(percent) {
 	return 'is-normal';
 }
 
+function lifeRangeFromPercent(percent) {
+	var n = Number(percent);
+	if (!isFinite(n) || n <= 0)
+		return _('Unknown');
+	if (n >= 100)
+		return _('Beyond design life');
+	var low = Math.floor((n - 5) / 10) * 10;
+	if (low < 0)
+		low = 0;
+	return low + '%-' + (low + 10) + '%';
+}
+
+function preEolLabel(dev) {
+	if (dev.pre_eol_code === 1)
+		return _('Normal');
+	if (dev.pre_eol_code === 2)
+		return _('Warning');
+	if (dev.pre_eol_code === 3)
+		return _('Critical');
+	return _('Unknown');
+}
+
+function preEolClass(dev) {
+	if (dev.pre_eol_code === 3)
+		return 'is-danger';
+	if (dev.pre_eol_code === 2)
+		return 'is-warning';
+	return 'is-normal';
+}
+
+function smartStatusText(dev) {
+	if (dev.smart_passed === true)
+		return _('Passed');
+	if (dev.smart_passed === false)
+		return _('Failed');
+	if (dev.standby)
+		return _('Skipped (standby)');
+	return _('Unknown');
+}
+
+function noteText(dev) {
+	switch (dev.note_code) {
+	case 'emmc_telemetry_missing':
+		return _('eMMC life time data is unavailable (kernel sysfs fields missing and mmc-utils not installed).');
+	case 'nand_pe_cycles_unset':
+		return _('NAND P/E cycles are not configured; only max_ec is shown without a wear percentage.');
+	case 'nor_no_wear':
+		return _('NOR flash has no wear counters; only bad blocks and ECC errors are monitored.');
+	case 'nand_no_ubi':
+		return _('No UBI device was found, so wear-leveling erase counters (max_ec) are unavailable.');
+	case 'smart_standby':
+		return _('Disk is in %s state; skipped SMART read with -n standby to avoid waking it.')
+			.format(dev.note_arg || '');
+	case 'smart_no_wear_attr':
+		return _('No vendor wear attribute was recognized; evaluation uses SMART status and error counters only.');
+	}
+	return dev.note || null;
+}
+
+function hintText(code) {
+	if (code === 'smartctl_missing')
+		return _('NVMe/SATA disks detected, but smartmontools (smartctl) is not installed. Install smartmontools to read SMART health data and try again.');
+	return code;
+}
+
+function criticalWarningText(cw) {
+	var bits = [1, 2, 4, 8, 16, 32];
+	var names = [
+		_('Available spare below threshold'),
+		_('Temperature above threshold'),
+		_('Reliability degraded'),
+		_('Read-only mode'),
+		_('Volatile memory backup failed'),
+		_('Persistent memory region read-only')
+	];
+	var parts = [];
+	for (var i = 0; i < bits.length; i++) {
+		if (Math.floor(Number(cw) / bits[i]) % 2 === 1)
+			parts.push(names[i]);
+	}
+	if (parts.length === 0)
+		return _('Unknown warning bit 0x%s').format(Number(cw).toString(16));
+	return parts.join(', ');
+}
+
+function sectorMetricLabel(metric) {
+	if (metric === 'reallocated')
+		return _('reallocated');
+	if (metric === 'pending')
+		return _('pending');
+	if (metric === 'uncorrectable')
+		return _('uncorrectable');
+	if (metric === 'reported')
+		return _('reported');
+	return metric;
+}
+
+function sectorErrorList(p) {
+	var parts = [];
+	if (p.reallocated != null && p.reallocated > 0)
+		parts.push(_('reallocated %s').format(p.reallocated));
+	if (p.pending != null && p.pending > 0)
+		parts.push(_('pending %s').format(p.pending));
+	if (p.uncorrectable != null && p.uncorrectable > 0)
+		parts.push(_('uncorrectable %s').format(p.uncorrectable));
+	if (p.reported != null && p.reported > 0)
+		parts.push(_('reported %s').format(p.reported));
+	return parts.join(' / ');
+}
+
+function sectorGrowthList(changes) {
+	var parts = [];
+	for (var i = 0; i < changes.length; i++)
+		parts.push('%s %s -> %s'.format(sectorMetricLabel(changes[i].metric), changes[i].prev, changes[i].cur));
+	return parts.join(' / ');
+}
+
+function alertText(a, fallbackDevice) {
+	var p = a.params || {};
+	var dev = a.device || fallbackDevice || '';
+
+	switch (a.code) {
+	case 'emmc_life_a':
+	case 'emmc_life_b':
+		return _('Life Time %s estimate %s (about %s%%), reached %s threshold %s%%').format(
+			p.slot || (a.code === 'emmc_life_a' ? 'A' : 'B'),
+			lifeRangeFromPercent(p.percent),
+			p.percent,
+			levelLabel(a.level),
+			p.threshold);
+	case 'emmc_pre_eol':
+		if (a.level === 'critical')
+			return _('Pre EOL status is critical (0x03); the eMMC is near end of life');
+		return _('Pre EOL status is warning (0x02); the eMMC is approaching end of life');
+	case 'ubi_ro_mode':
+		return _('UBI switched to read-only mode; the flash may have serious errors');
+	case 'ubi_vol_corrupted':
+		return _('UBI volume %s is corrupted').format(p.volume || '');
+	case 'ubi_bad_reserve':
+		return _('UBI bad block reserve is exhausted (%s bad block(s), 0 reserved)').format(p.bad);
+	case 'ubi_bad_ratio':
+		return _('UBI bad block ratio %s%% (%s/%s), reached %s threshold %s%%').format(
+			fmtPct(p.ratio), p.bad, p.total, levelLabel(a.level), p.threshold);
+	case 'ubi_bad_growth':
+		return _('UBI %s bad block count increased: %s -> %s').format(dev, p.prev, p.cur);
+	case 'ubi_wear':
+		if (a.level === 'attention')
+			return _('Max erase count %s is %s%% of estimated %s P/E cycles').format(
+				p.max_ec, fmtPct(p.wear, 1), p.cycles);
+		return _('Max erase count %s is %s%% of estimated %s P/E cycles, reached %s threshold %s%%').format(
+			p.max_ec, fmtPct(p.wear, 1), p.cycles, levelLabel(a.level), p.threshold);
+	case 'mtd_bad_growth':
+		return _('MTD %s (mtd%s) bad block count increased: %s -> %s').format(
+			p.name || '', p.num, p.prev, p.cur);
+	case 'mtd_ecc_growth':
+		return _('MTD %s (mtd%s) uncorrectable ECC errors increased: %s -> %s').format(
+			p.name || '', p.num, p.prev, p.cur);
+	case 'mtd_ecc_failure':
+		return _('MTD %s (mtd%s) reported %s uncorrectable ECC error(s)').format(
+			p.name || '', p.num, p.count);
+	case 'mtd_bad_ratio':
+		return _('MTD bad block ratio %s%% (%s/%s), reached %s threshold %s%%').format(
+			fmtPct(p.ratio), p.bad, p.total, levelLabel(a.level), p.threshold);
+	case 'smart_failed':
+		return _('SMART overall health check failed');
+	case 'smart_wear':
+		if (a.level === 'attention')
+			return _('SMART used life %s%%%s').format(
+				fmtPct(p.pct, 1), p.source ? (' (' + p.source + ')') : '');
+		return _('SMART used life %s%%%s, reached %s threshold %s%%').format(
+			fmtPct(p.pct, 1), p.source ? (' (' + p.source + ')') : '',
+			levelLabel(a.level), p.threshold);
+	case 'smart_critical_warning':
+		return _('NVMe Critical Warning: %s').format(criticalWarningText(p.cw));
+	case 'smart_spare':
+		return _('NVMe available spare %s%% is below threshold %s%%').format(p.spare, p.threshold);
+	case 'smart_media_growth':
+		return _('NVMe media errors increased: %s -> %s').format(p.prev, p.cur);
+	case 'smart_media_errors':
+		return _('NVMe media errors: %s').format(p.count);
+	case 'smart_bad_sectors':
+		return _('SMART sector error counts: %s').format(sectorErrorList(p));
+	case 'smart_crc':
+		return _('SMART UDMA CRC errors: %s (check SATA cable/connector)').format(p.count);
+	case 'smart_sector_growth':
+		return _('SMART sector errors increased: %s').format(sectorGrowthList(p.changes || []));
+	}
+	return a.text || '';
+}
+
+function summaryText(data) {
+	var overall = data.overall || {};
+	var count = Number(overall.device_count) || 0;
+	var alerts = Number(overall.alert_count) || 0;
+	if (count === 0)
+		return _('No eMMC, NAND, NOR or SMART disk devices detected.');
+	if (alerts === 0)
+		return _('All storage devices are healthy. Keep regular backups.');
+	return _('Detected %s alert(s), highest level: %s.').format(alerts, levelLabel(overall.level));
+}
+
 return view.extend({
 	load: function() {
 		return this.fetchHealth();
@@ -68,7 +283,7 @@ return view.extend({
 				return {
 					ok: false,
 					error: 'invalid_json',
-					message: '后端返回的数据不是有效 JSON。',
+					message: _('Backend returned invalid JSON.'),
 					raw_output: stdout
 				};
 			}
@@ -76,7 +291,8 @@ return view.extend({
 			return {
 				ok: false,
 				error: 'exec_failed',
-				message: '无法执行 /usr/libexec/flash-monitor：' + (err && err.message ? err.message : err)
+				message: _('Failed to execute /usr/libexec/flash-monitor: %s').format(
+					err && err.message ? err.message : err)
 			};
 		});
 	},
@@ -86,14 +302,14 @@ return view.extend({
 			E('style', {}, this.styles()),
 			E('div', { 'class': 'fm-header' }, [
 				E('div', { 'class': 'fm-title-wrap' }, [
-					E('h2', {}, '闪存健康'),
-					E('div', { 'class': 'fm-subtitle' }, 'eMMC / NAND / NVMe / SATA 健康监控与主动告警')
+					E('h2', {}, _('Flash Health')),
+					E('div', { 'class': 'fm-subtitle' }, _('eMMC / NAND / NVMe / SATA health monitoring and alerts'))
 				]),
 				E('div', { 'class': 'fm-header-actions' }, [
 					E('button', {
 						'class': 'btn cbi-button cbi-button-neutral',
 						'click': function() { window.location.reload(); }
-					}, '刷新'),
+					}, _('Refresh')),
 					E('button', {
 						'class': 'btn cbi-button cbi-button-action',
 						'click': function(ev) {
@@ -104,11 +320,11 @@ return view.extend({
 								window.location.reload();
 							});
 						}
-					}, '立即检查告警'),
+					}, _('Check Alerts Now')),
 					E('a', {
 						'class': 'btn cbi-button cbi-button-apply',
 						'href': L.url('admin', 'services', 'flash-monitor', 'settings')
-					}, '告警设置')
+					}, _('Alert Settings'))
 				])
 			]),
 			this.renderContent(data || {})
@@ -128,8 +344,8 @@ return view.extend({
 		var devices = data.devices || [];
 		if (devices.length === 0) {
 			children.push(E('div', { 'class': 'fm-panel fm-empty' }, [
-				E('div', { 'class': 'fm-panel-title' }, '未检测到闪存设备'),
-				E('div', { 'class': 'fm-empty-note' }, '当前系统未发现 eMMC、MTD/UBI NAND、SPI NOR 或 NVMe/SATA SMART 磁盘设备。')
+				E('div', { 'class': 'fm-panel-title' }, _('No Storage Devices Detected')),
+				E('div', { 'class': 'fm-empty-note' }, _('No eMMC, MTD/UBI NAND, SPI NOR, or NVMe/SATA SMART disk devices were found on this system.'))
 			]));
 		} else {
 			for (var i = 0; i < devices.length; i++)
@@ -142,8 +358,8 @@ return view.extend({
 	renderError: function(data) {
 		return E('div', { 'class': 'fm-content' }, [
 			E('div', { 'class': 'fm-alert' }, [
-				E('div', { 'class': 'fm-alert-title' }, '无法显示闪存健康信息'),
-				E('div', {}, data.message || '读取闪存健康信息失败。')
+				E('div', { 'class': 'fm-alert-title' }, _('Unable to Display Flash Health')),
+				E('div', {}, data.message || _('Failed to read flash health information.'))
 			])
 		]);
 	},
@@ -152,25 +368,25 @@ return view.extend({
 		var overall = data.overall || {};
 		var level = overall.level || 'normal';
 		var state = data.alert_state || {};
-		var lastAlert = state.last_alert_at ? fmtTime(state.last_alert_at) : '无';
+		var lastAlert = state.last_alert_at ? fmtTime(state.last_alert_at) : _('None');
 
 		return E('div', { 'class': 'fm-hero ' + levelClass(level) }, [
 			E('div', { 'class': 'fm-hero-main' }, [
-				E('div', { 'class': 'fm-label' }, '整体状态'),
-				E('div', { 'class': 'fm-hero-status' }, overall.label || levelLabel(level)),
-				E('div', { 'class': 'fm-hero-note' }, overall.summary || '')
+				E('div', { 'class': 'fm-label' }, _('Overall Status')),
+				E('div', { 'class': 'fm-hero-status' }, levelLabel(level)),
+				E('div', { 'class': 'fm-hero-note' }, summaryText(data))
 			]),
 			E('div', { 'class': 'fm-hero-facts' }, [
 				E('div', {}, [
-					E('span', {}, '存储设备'),
+					E('span', {}, _('Storage Devices')),
 					E('strong', {}, String(overall.device_count || 0))
 				]),
 				E('div', {}, [
-					E('span', {}, '告警数量'),
+					E('span', {}, _('Alerts')),
 					E('strong', {}, String(overall.alert_count || 0))
 				]),
 				E('div', {}, [
-					E('span', {}, '最近告警'),
+					E('span', {}, _('Last Alert')),
 					E('strong', { 'class': 'fm-fact-time' }, lastAlert)
 				])
 			])
@@ -179,7 +395,7 @@ return view.extend({
 
 	alertPanel: function(alerts) {
 		return E('div', { 'class': 'fm-panel' }, [
-			E('div', { 'class': 'fm-panel-title' }, '当前告警'),
+			E('div', { 'class': 'fm-panel-title' }, _('Current Alerts')),
 			this.alertList(alerts, false)
 		]);
 	},
@@ -187,22 +403,22 @@ return view.extend({
 	hintPanel: function(hints) {
 		var rows = [];
 		for (var i = 0; i < hints.length; i++)
-			rows.push(E('div', { 'class': 'fm-hint' }, hints[i]));
+			rows.push(E('div', { 'class': 'fm-hint' }, hintText(hints[i])));
 		return E('div', { 'class': 'fm-panel' }, [
-			E('div', { 'class': 'fm-panel-title' }, '提示'),
+			E('div', { 'class': 'fm-panel-title' }, _('Notice')),
 			E('div', { 'class': 'fm-hint-list' }, rows)
 		]);
 	},
 
-	alertList: function(alerts, compact) {
+	alertList: function(alerts, compact, deviceName) {
 		var rows = [];
 		for (var i = 0; i < alerts.length; i++) {
 			var a = alerts[i];
 			rows.push(E('div', { 'class': 'fm-alert-row ' + levelClass(a.level) }, [
 				E('span', { 'class': 'fm-status-pill ' + levelClass(a.level) }, levelLabel(a.level)),
 				E('div', { 'class': 'fm-alert-text' }, [
-					E('strong', {}, a.device ? (a.device + '：') : ''),
-					a.text || ''
+					E('strong', {}, a.device ? (a.device + ': ') : ''),
+					alertText(a, deviceName)
 				])
 			]));
 		}
@@ -214,12 +430,12 @@ return view.extend({
 		var body = [
 			E('div', { 'class': 'fm-device-head' }, [
 				E('div', { 'class': 'fm-device-title' }, [
-					E('span', { 'class': 'fm-kind-badge' }, dev.kind_label || dev.kind || '存储'),
-					E('strong', {}, dev.name || '未知设备')
+					E('span', { 'class': 'fm-kind-badge' }, dev.kind_label || dev.kind || _('Storage')),
+					E('strong', {}, dev.name || _('Unknown Device'))
 				]),
-				E('span', { 'class': 'fm-status-pill ' + cls }, dev.health_label || levelLabel(dev.health_level))
+				E('span', { 'class': 'fm-status-pill ' + cls }, levelLabel(dev.health_level))
 			]),
-			E('div', { 'class': 'fm-device-suggestion' }, dev.suggestion || '')
+			E('div', { 'class': 'fm-device-suggestion' }, suggestionFor(dev.health_level))
 		];
 
 		if (dev.kind === 'emmc')
@@ -231,18 +447,19 @@ return view.extend({
 		else
 			body.push(this.renderMtd(dev));
 
-		if (dev.note)
-			body.push(E('div', { 'class': 'fm-hint' }, dev.note));
+		var note = noteText(dev);
+		if (note)
+			body.push(E('div', { 'class': 'fm-hint' }, note));
 
 		if (dev.alerts && dev.alerts.length)
 			body.push(E('div', { 'class': 'fm-device-alerts' }, [
-				E('div', { 'class': 'fm-sub-title' }, '设备告警'),
-				this.alertList(dev.alerts, true)
+				E('div', { 'class': 'fm-sub-title' }, _('Device Alerts')),
+				this.alertList(dev.alerts, true, dev.name)
 			]));
 
 		if (dev.kind === 'emmc' && dev.raw_output)
 			body.push(E('details', { 'class': 'fm-details' }, [
-				E('summary', {}, '原始数据'),
+				E('summary', {}, _('Raw Data')),
 				E('pre', { 'class': 'fm-pre' }, dev.raw_output)
 			]));
 
@@ -265,9 +482,9 @@ return view.extend({
 			E('div', { 'class': 'fm-progress-meta' }, [
 				E('div', {}, [
 					E('strong', {}, label),
-					E('span', { 'class': 'fm-raw-badge' }, raw || '未知')
+					E('span', { 'class': 'fm-raw-badge' }, raw || _('Unknown'))
 				]),
-				E('span', {}, range || '未知')
+				E('span', {}, range || _('Unknown'))
 			]),
 			E('div', { 'class': 'fm-progress-track' }, [
 				E('div', {
@@ -281,25 +498,29 @@ return view.extend({
 	renderEmmc: function(dev) {
 		var children = [
 			E('div', { 'class': 'fm-grid fm-grid-2' }, [
-				this.infoCard('品牌', dev.manufacturer || '未知',
-					'型号：' + (dev.model || '未知') + ' / MID：' + (dev.mid || '未知')),
-				this.infoCard('MMC 标准', dev.mmc_version || '未知',
-					'EXT_CSD rev ' + (dev.ext_csd_rev || '未知')),
-				this.infoCard('容量', dev.capacity || '未知',
-					'空间使用：' + (dev.used || '未知') + ' / ' + (dev.usable || '未知')),
-				this.infoCard('设备', dev.name || '未知', '整盘 eMMC 设备')
+				this.infoCard(_('Brand'), val(dev.manufacturer),
+					_('Model: %s / MID: %s').format(val(dev.model), val(dev.mid))),
+				this.infoCard(_('MMC Standard'), val(dev.mmc_version),
+					_('EXT_CSD rev %s').format(val(dev.ext_csd_rev))),
+				this.infoCard(_('Capacity'), val(dev.capacity),
+					_('Space usage: %s / %s').format(val(dev.used), val(dev.usable))),
+				this.infoCard(_('Device'), dev.name || _('Unknown'), _('Whole eMMC device'))
 			]),
 			E('div', { 'class': 'fm-panel' }, [
-				E('div', { 'class': 'fm-panel-title' }, '寿命估算'),
-				this.progressRow('Life Time A', dev.life_a_raw, dev.life_a_range, dev.life_a_percent),
-				this.progressRow('Life Time B', dev.life_b_raw, dev.life_b_range, dev.life_b_percent)
+				E('div', { 'class': 'fm-panel-title' }, _('Life Time Estimate')),
+				this.progressRow('Life Time A', val(dev.life_a_raw),
+					dev.life_a_known ? lifeRangeFromPercent(dev.life_a_percent) : _('Unknown'),
+					dev.life_a_percent),
+				this.progressRow('Life Time B', val(dev.life_b_raw),
+					dev.life_b_known ? lifeRangeFromPercent(dev.life_b_percent) : _('Unknown'),
+					dev.life_b_percent)
 			]),
-			E('div', { 'class': 'fm-eol-card ' + this.preEolClass(dev.pre_eol_status) }, [
+			E('div', { 'class': 'fm-eol-card ' + preEolClass(dev) }, [
 				E('div', {}, [
-					E('div', { 'class': 'fm-card-label' }, 'Pre EOL 状态'),
-					E('div', { 'class': 'fm-eol-status' }, dev.pre_eol_status || '未知')
+					E('div', { 'class': 'fm-card-label' }, _('Pre EOL Status')),
+					E('div', { 'class': 'fm-eol-status' }, preEolLabel(dev))
 				]),
-				E('div', { 'class': 'fm-raw-badge' }, dev.pre_eol_raw || '未知')
+				E('div', { 'class': 'fm-raw-badge' }, val(dev.pre_eol_raw))
 			])
 		];
 		return E('div', { 'class': 'fm-device-body' }, children);
@@ -308,41 +529,48 @@ return view.extend({
 	renderUbi: function(dev) {
 		var children = [];
 		var wearText = dev.wear_percent == null
-			? (dev.wear_configured ? '未知' : '未配置 P/E 次数')
-			: ('约 ' + fmtPct(dev.wear_percent, 1) + ' 寿命');
-		var eccNote = '已纠正位：' + (dev.mtd_corrected_bits == null ? '—' : dev.mtd_corrected_bits) +
-			' / ECC 强度：' + (dev.mtd_ecc_strength == null ? '—' : dev.mtd_ecc_strength);
-		var mtdNote = 'mtd' + (dev.mtd_num == null ? '?' : dev.mtd_num) +
-			' "' + (dev.mtd_name || '未知') + '"' +
-			(dev.mtd_type_label ? ' (' + dev.mtd_type_label + ')' : '');
+			? (dev.wear_configured ? _('Unknown') : _('P/E cycles not configured'))
+			: _('About %s used').format(fmtPct(dev.wear_percent, 1));
+		var eccNote = _('Corrected bits: %s / ECC strength: %s').format(
+			dev.mtd_corrected_bits == null ? '—' : dev.mtd_corrected_bits,
+			dev.mtd_ecc_strength == null ? '—' : dev.mtd_ecc_strength);
+		var mtdNote = _('mtd%s "%s"%s').format(
+			dev.mtd_num == null ? '?' : dev.mtd_num,
+			val(dev.mtd_name),
+			dev.mtd_type_label ? ' (' + dev.mtd_type_label + ')' : '');
 
 		children.push(E('div', { 'class': 'fm-grid fm-grid-3' }, [
-			this.infoCard('类型', dev.kind_label || 'NAND / UBI', mtdNote),
-			this.infoCard('容量', dev.capacity || '未知',
-				'擦除块：' + (dev.eraseblock || '未知') + ' / 可用 PEB：' +
-				(dev.avail_eraseblocks == null ? '—' : dev.avail_eraseblocks) +
-				' / 良好 PEB：' + (dev.total_eraseblocks == null ? '—' : dev.total_eraseblocks)),
-			this.infoCard('坏块', String(dev.bad_peb_count == null ? '—' : dev.bad_peb_count) + ' 个',
-				'占比 ' + fmtPct(dev.bad_peb_ratio) + ' / 坏块储备：' +
-				(dev.reserved_for_bad == null ? '—' : dev.reserved_for_bad)),
-			this.infoCard('最大擦除计数', dev.max_ec == null ? '—' : String(dev.max_ec), wearText),
-			this.infoCard('ECC 不可纠正错误', dev.mtd_ecc_failures == null ? '—' : String(dev.mtd_ecc_failures), eccNote),
-			this.infoCard('只读模式', dev.ro_mode ? '是' : '否',
-				'UBI 卷：' + ((dev.volumes && dev.volumes.length) ? String(dev.volumes.length) + ' 个' : '0 个'))
+			this.infoCard(_('Type'), dev.kind_label || 'NAND / UBI', mtdNote),
+			this.infoCard(_('Capacity'), val(dev.capacity),
+				_('Erase block: %s / Available PEB: %s / Good PEB: %s').format(
+					val(dev.eraseblock),
+					dev.avail_eraseblocks == null ? '—' : dev.avail_eraseblocks,
+					dev.total_eraseblocks == null ? '—' : dev.total_eraseblocks)),
+			this.infoCard(_('Bad Blocks'), _('%s').format(dev.bad_peb_count == null ? '—' : dev.bad_peb_count),
+				_('Ratio %s / Bad block reserve: %s').format(
+					fmtPct(dev.bad_peb_ratio),
+					dev.reserved_for_bad == null ? '—' : dev.reserved_for_bad)),
+			this.infoCard(_('Max Erase Count'), dev.max_ec == null ? '—' : String(dev.max_ec), wearText),
+			this.infoCard(_('Uncorrectable ECC Errors'),
+				dev.mtd_ecc_failures == null ? '—' : String(dev.mtd_ecc_failures), eccNote),
+			this.infoCard(_('Read-only Mode'), dev.ro_mode ? _('Yes') : _('No'),
+				_('UBI volumes: %s').format((dev.volumes && dev.volumes.length) ? dev.volumes.length : 0))
 		]));
 
 		var bad = Number(dev.bad_peb_count) || 0;
 		var reserve = Number(dev.reserved_for_bad) || 0;
 		var reservePercent = (bad + reserve) > 0 ? bad * 100 / (bad + reserve) : 0;
 		var panelRows = [
-			this.progressRow('坏块储备消耗', '坏块 ' + bad + ' / 储备 ' + reserve,
-				'已消耗 ' + fmtPct(reservePercent, 1), reservePercent)
+			this.progressRow(_('Bad Block Reserve Usage'),
+				_('Bad %s / Reserve %s').format(bad, reserve),
+				_('Used %s').format(fmtPct(reservePercent, 1)), reservePercent)
 		];
 		if (dev.wear_percent != null)
-			panelRows.push(this.progressRow('磨损估算', 'max_ec=' + dev.max_ec,
-				'约 ' + fmtPct(dev.wear_percent, 1), dev.wear_percent));
+			panelRows.push(this.progressRow(_('Wear Estimate'), 'max_ec=' + dev.max_ec,
+				_('About %s used').format(fmtPct(dev.wear_percent, 1)), dev.wear_percent));
+
 		children.push(E('div', { 'class': 'fm-panel' }, [
-			E('div', { 'class': 'fm-panel-title' }, 'NAND / UBI 健康指标')
+			E('div', { 'class': 'fm-panel-title' }, _('NAND / UBI Health Metrics'))
 		].concat(panelRows)));
 
 		if (dev.volumes && dev.volumes.length) {
@@ -352,15 +580,16 @@ return view.extend({
 				volRows.push(E('div', { 'class': 'fm-volume-row' }, [
 					E('strong', {}, v.name || v.id),
 					E('span', { 'class': 'fm-raw-badge' }, v.type || 'unknown'),
-					E('span', {}, '数据：' + (v.data_bytes == null ? '—' : this.fmtBytes(v.data_bytes)) +
-						' / 占用 LEB：' + (v.reserved_ebs == null ? '—' : v.reserved_ebs)),
+					E('span', {}, _('Data: %s / Reserved LEBs: %s').format(
+						v.data_bytes == null ? '—' : this.fmtBytes(v.data_bytes),
+						v.reserved_ebs == null ? '—' : v.reserved_ebs)),
 					v.corrupted == 1
-						? E('span', { 'class': 'fm-status-pill is-danger' }, '已损坏')
-						: E('span', { 'class': 'fm-status-pill is-normal' }, '正常')
+						? E('span', { 'class': 'fm-status-pill is-danger' }, _('Corrupted'))
+						: E('span', { 'class': 'fm-status-pill is-normal' }, _('Normal'))
 				]));
 			}
 			children.push(E('div', { 'class': 'fm-panel' }, [
-				E('div', { 'class': 'fm-panel-title' }, 'UBI 卷'),
+				E('div', { 'class': 'fm-panel-title' }, _('UBI Volumes')),
 				E('div', { 'class': 'fm-volume-list' }, volRows)
 			]));
 		}
@@ -368,32 +597,33 @@ return view.extend({
 		return E('div', { 'class': 'fm-device-body' }, children);
 	},
 
-
 	renderSmart: function(dev) {
-		var passedText = dev.smart_passed === true ? '通过'
-			: (dev.smart_passed === false ? '未通过' : (dev.standby ? '待机跳过' : '未知'));
-		var modelNote = '型号：' + (dev.model || '未知') +
-			(dev.serial ? ' / 序列号：' + dev.serial : '') +
-			(dev.firmware ? ' / 固件：' + dev.firmware : '');
+		var passedText = smartStatusText(dev);
+		var modelNote = _('Model: %s').format(val(dev.model)) +
+			(dev.serial ? _(' / Serial: %s').format(dev.serial) : '') +
+			(dev.firmware ? _(' / Firmware: %s').format(dev.firmware) : '');
 
 		var children = [
 			E('div', { 'class': 'fm-grid fm-grid-3' }, [
-				this.infoCard('类型', (dev.kind_label || 'SMART') + ' / ' + (dev.smart_protocol || 'SMART'), modelNote),
-				this.infoCard('容量', dev.capacity || '未知', '可用：' + (dev.usable || '未知')),
-				this.infoCard('SMART 状态', passedText, dev.standby ? '使用 -n standby 跳过读取' : 'smartctl'),
-				this.infoCard('温度', dev.temperature_c == null ? '—' : (dev.temperature_c + ' °C'), null),
-				this.infoCard('通电时间', dev.power_on_hours == null ? '—' : (dev.power_on_hours + ' 小时'), null),
-				this.infoCard('写入量', dev.data_written_bytes == null ? '—' : this.fmtBytes(dev.data_written_bytes), null)
+				this.infoCard(_('Type'), (dev.kind_label || 'SMART') + ' / ' + (dev.smart_protocol || 'SMART'), modelNote),
+				this.infoCard(_('Capacity'), val(dev.capacity), _('Usable: %s').format(val(dev.usable))),
+				this.infoCard(_('SMART Status'), passedText,
+					dev.standby ? _('Skipped with -n standby') : 'smartctl'),
+				this.infoCard(_('Temperature'), dev.temperature_c == null ? '—' : _('%s °C').format(dev.temperature_c), null),
+				this.infoCard(_('Power-on Time'), dev.power_on_hours == null ? '—' : _('%s hours').format(dev.power_on_hours), null),
+				this.infoCard(_('Data Written'), dev.data_written_bytes == null ? '—' : this.fmtBytes(dev.data_written_bytes), null)
 			])
 		];
 
 		if (dev.wear_percent != null) {
-			var wearLabel = dev.kind === 'nvme' ? 'NVMe 已用寿命' : ('厂商寿命属性（' + (dev.wear_source || '未知') + '）');
+			var wearLabel = dev.kind === 'nvme'
+				? _('NVMe Used Life')
+				: _('Vendor Wear Attribute (%s)').format(val(dev.wear_source));
 			var remain = Math.max(0, 100 - Number(dev.wear_percent));
 			children.push(E('div', { 'class': 'fm-panel' }, [
-				E('div', { 'class': 'fm-panel-title' }, '寿命估算'),
+				E('div', { 'class': 'fm-panel-title' }, _('Life Time Estimate')),
 				this.progressRow(wearLabel, dev.wear_source || '',
-					'已用 ' + fmtPct(dev.wear_percent, 1) + ' / 剩余 ' + fmtPct(remain, 1),
+					_('Used %s / Remaining %s').format(fmtPct(dev.wear_percent, 1), fmtPct(remain, 1)),
 					dev.wear_percent)
 			]));
 		}
@@ -401,24 +631,25 @@ return view.extend({
 		var extra = [];
 		if (dev.kind === 'nvme') {
 			var cw = dev.critical_warning == null ? '—'
-				: (Number(dev.critical_warning) === 0 ? '无' : '0x' + Number(dev.critical_warning).toString(16));
+				: (Number(dev.critical_warning) === 0 ? _('None') : '0x' + Number(dev.critical_warning).toString(16));
 			var spare = dev.available_spare == null ? '—'
-				: (dev.available_spare + '%（阈值 ' + (dev.available_spare_threshold == null ? '—' : dev.available_spare_threshold + '%') + '）');
-			extra.push(E('div', {}, 'Critical Warning：' + cw));
-			extra.push(E('div', {}, '媒体错误：' + (dev.media_errors == null ? '—' : dev.media_errors)));
-			extra.push(E('div', {}, '可用备用块：' + spare));
-			extra.push(E('div', {}, '异常关机：' + (dev.unsafe_shutdowns == null ? '—' : dev.unsafe_shutdowns)));
+				: _('%s%% (threshold %s%%)').format(dev.available_spare,
+					dev.available_spare_threshold == null ? '—' : dev.available_spare_threshold);
+			extra.push(E('div', {}, _('Critical Warning: %s').format(cw)));
+			extra.push(E('div', {}, _('Media Errors: %s').format(dev.media_errors == null ? '—' : dev.media_errors)));
+			extra.push(E('div', {}, _('Available Spare: %s').format(spare)));
+			extra.push(E('div', {}, _('Unsafe Shutdowns: %s').format(dev.unsafe_shutdowns == null ? '—' : dev.unsafe_shutdowns)));
 		}
 		else {
-			extra.push(E('div', {}, '重映射扇区：' + (dev.reallocated_sectors == null ? '—' : dev.reallocated_sectors)));
-			extra.push(E('div', {}, '待映射扇区：' + (dev.pending_sectors == null ? '—' : dev.pending_sectors)));
-			extra.push(E('div', {}, '不可纠正扇区：' + (dev.uncorrectable_sectors == null ? '—' : dev.uncorrectable_sectors)));
-			extra.push(E('div', {}, '报告错误：' + (dev.reported_uncorrect == null ? '—' : dev.reported_uncorrect)));
+			extra.push(E('div', {}, _('Reallocated Sectors: %s').format(dev.reallocated_sectors == null ? '—' : dev.reallocated_sectors)));
+			extra.push(E('div', {}, _('Pending Sectors: %s').format(dev.pending_sectors == null ? '—' : dev.pending_sectors)));
+			extra.push(E('div', {}, _('Uncorrectable Sectors: %s').format(dev.uncorrectable_sectors == null ? '—' : dev.uncorrectable_sectors)));
+			extra.push(E('div', {}, _('Reported Errors: %s').format(dev.reported_uncorrect == null ? '—' : dev.reported_uncorrect)));
 			if (dev.crc_errors != null)
-				extra.push(E('div', {}, 'UDMA CRC 错误：' + dev.crc_errors));
+				extra.push(E('div', {}, _('UDMA CRC Errors: %s').format(dev.crc_errors)));
 		}
 		children.push(E('div', { 'class': 'fm-panel' }, [
-			E('div', { 'class': 'fm-panel-title' }, 'SMART 明细'),
+			E('div', { 'class': 'fm-panel-title' }, _('SMART Details')),
 			E('div', { 'class': 'fm-smart-details' }, extra)
 		]));
 
@@ -428,20 +659,21 @@ return view.extend({
 	renderMtd: function(dev) {
 		var children = [
 			E('div', { 'class': 'fm-grid fm-grid-3' }, [
-				this.infoCard('类型', dev.kind_label || 'MTD',
-					(dev.mtd_type_label || '') + ' / ' + (dev.partition_count || 0) + ' 个分区'),
-				this.infoCard('容量', dev.capacity || '未知',
-					'擦除块总数：' + (dev.total_blocks == null ? '—' : dev.total_blocks)),
-				this.infoCard('坏块', String(dev.bad_blocks == null ? 0 : dev.bad_blocks) + ' 个',
-					'占比 ' + fmtPct(dev.bad_block_ratio)),
-				this.infoCard('不可纠正 ECC 错误', String(dev.ecc_failures == null ? 0 : dev.ecc_failures), null),
-				this.infoCard('已纠正位', String(dev.corrected_bits == null ? 0 : dev.corrected_bits), null),
-				this.infoCard('磨损估算', dev.max_ec == null ? '不支持' : String(dev.max_ec),
-					dev.max_ec == null ? 'MTD 未提供擦除计数' : null)
+				this.infoCard(_('Type'), dev.kind_label || 'MTD',
+					_('%s / %s partition(s)').format(val(dev.mtd_type_label), dev.partition_count || 0)),
+				this.infoCard(_('Capacity'), val(dev.capacity),
+					_('Total erase blocks: %s').format(dev.total_blocks == null ? '—' : dev.total_blocks)),
+				this.infoCard(_('Bad Blocks'), _('%s').format(dev.bad_blocks == null ? 0 : dev.bad_blocks),
+					_('Ratio %s').format(fmtPct(dev.bad_block_ratio))),
+				this.infoCard(_('Uncorrectable ECC Errors'), String(dev.ecc_failures == null ? 0 : dev.ecc_failures), null),
+				this.infoCard(_('Corrected Bits'), String(dev.corrected_bits == null ? 0 : dev.corrected_bits), null),
+				this.infoCard(_('Wear Estimate'), dev.max_ec == null ? _('Not supported') : String(dev.max_ec),
+					dev.max_ec == null ? _('No erase counter provided by MTD') : null)
 			]),
 			E('div', { 'class': 'fm-panel' }, [
-				E('div', { 'class': 'fm-panel-title' }, '坏块占比'),
-				this.progressRow('坏块占比', (dev.bad_blocks || 0) + ' / ' + (dev.total_blocks || 0),
+				E('div', { 'class': 'fm-panel-title' }, _('Bad Block Ratio')),
+				this.progressRow(_('Bad Block Ratio'),
+					_('%s / %s').format(dev.bad_blocks || 0, dev.total_blocks || 0),
 					fmtPct(dev.bad_block_ratio), dev.bad_block_ratio)
 			])
 		];
@@ -461,12 +693,13 @@ return view.extend({
 				]));
 			}
 			children.push(E('details', { 'class': 'fm-details' }, [
-				E('summary', {}, 'MTD 分区明细'),
+				E('summary', {}, _('MTD Partitions')),
 				E('div', { 'class': 'fm-table-wrap' }, [
 					E('table', { 'class': 'fm-table' }, [
 						E('thead', {}, [E('tr', {}, [
-							E('th', {}, '编号'), E('th', {}, '名称'), E('th', {}, '类型'),
-							E('th', {}, '容量'), E('th', {}, '坏块'), E('th', {}, 'ECC 失败'), E('th', {}, '已纠正位')
+							E('th', {}, _('Index')), E('th', {}, _('Name')), E('th', {}, _('Type')),
+							E('th', {}, _('Capacity')), E('th', {}, _('Bad Blocks')),
+							E('th', {}, _('ECC Failures')), E('th', {}, _('Corrected Bits'))
 						])]),
 						E('tbody', {}, rows)
 					])
@@ -480,7 +713,7 @@ return view.extend({
 	fmtBytes: function(bytes) {
 		bytes = Number(bytes);
 		if (!isFinite(bytes) || bytes < 0)
-			return '未知';
+			return _('Unknown');
 		if (bytes >= 1073741824)
 			return (bytes / 1073741824).toFixed(2) + ' GiB';
 		if (bytes >= 1048576)
@@ -488,14 +721,6 @@ return view.extend({
 		if (bytes >= 1024)
 			return (bytes / 1024).toFixed(1) + ' KiB';
 		return bytes + ' B';
-	},
-
-	preEolClass: function(status) {
-		if (status === '危险')
-			return 'is-danger';
-		if (status === '警告')
-			return 'is-warning';
-		return 'is-normal';
 	},
 
 	styles: function() {

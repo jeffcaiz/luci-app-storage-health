@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-NoAnthropic
 # Integration tests for the ephemeral OpenWrt container.
 # Set OPENWRT_VERSION=24.10.8 (ipk) or 25.12.7 (apk, default).
 set -eu
@@ -69,33 +69,39 @@ install_deps || install_deps || install_deps
 run sh -c '[ ! -f /etc/uci-defaults/30_luci-theme-bootstrap ] || sh /etc/uci-defaults/30_luci-theme-bootstrap'
 
 app_pkg="${APP_PKG:-$(ls dist/luci-app-flash-monitor*."$pkg_ext" 2>/dev/null | head -n1)}"
+zh_pkg="${ZH_PKG:-$(ls dist/luci-i18n-flash-monitor-zh-cn*."$pkg_ext" 2>/dev/null | head -n1)}"
 if [ ! -f "$app_pkg" ]; then
 	echo "Package not found in dist/. Build it first or set APP_PKG." >&2
 	exit 1
 fi
 docker cp "$app_pkg" "$name:/tmp/plugin.$pkg_ext"
-pkg_add_local "/tmp/plugin.$pkg_ext"
+if [ -n "$zh_pkg" ] && [ -f "$zh_pkg" ]; then
+	docker cp "$zh_pkg" "$name:/tmp/plugin-zh.$pkg_ext"
+	pkg_add_local "/tmp/plugin.$pkg_ext" "/tmp/plugin-zh.$pkg_ext"
+else
+	pkg_add_local "/tmp/plugin.$pkg_ext"
+fi
 
-run sh -c 'test -x /usr/libexec/flash-monitor && test -f /usr/share/flash-monitor/flash-monitor.uc && test -f /etc/config/flash-monitor'
+run sh -c 'test -x /usr/libexec/flash-monitor && test -f /usr/share/ucode/flash-monitor/flash-monitor.uc && test -f /etc/config/flash-monitor'
 run sh -c 'test -f /usr/share/luci/menu.d/luci-app-flash-monitor.json && test -f /usr/share/rpcd/acl.d/luci-app-flash-monitor.json'
 run sh -c 'test -f /www/luci-static/resources/view/flash-monitor/status.js && test -f /www/luci-static/resources/view/flash-monitor/settings.js'
 
-docker cp tests/make_fixture.sh "$name:/tmp/make_fixture.sh"
-docker cp tests/fake-smartctl "$name:/tmp/fake-smartctl"
-docker cp tests/smart_nvme.json "$name:/tmp/smart_nvme.json"
-docker cp tests/smart_nvme_media.json "$name:/tmp/smart_nvme_media.json"
-docker cp tests/smart_ssd.json "$name:/tmp/smart_ssd.json"
-docker cp tests/board.uc "$name:/tmp/board.uc"
+docker cp tests/fixtures/make_fixture.sh "$name:/tmp/make_fixture.sh"
+docker cp tests/fixtures/fake-smartctl "$name:/tmp/fake-smartctl"
+docker cp tests/fixtures/smart_nvme.json "$name:/tmp/smart_nvme.json"
+docker cp tests/fixtures/smart_nvme_media.json "$name:/tmp/smart_nvme_media.json"
+docker cp tests/fixtures/smart_ssd.json "$name:/tmp/smart_ssd.json"
+docker cp tests/fixtures/board.uc "$name:/tmp/board.uc"
 python3 tests/test_helper.py "$name"
 
 # LuCI UI test with a fixture-backed helper
 TEST_PASSWORD="$(openssl rand -hex 16)"
 export TEST_PASSWORD
 printf '%s\n%s\n' "$TEST_PASSWORD" "$TEST_PASSWORD" | docker exec -i "$name" passwd root >/dev/null
-docker cp tests/fixture-wrapper "$name:/usr/libexec/flash-monitor"
+docker cp tests/fixtures/fixture-wrapper "$name:/usr/libexec/flash-monitor"
 run chmod 0755 /usr/libexec/flash-monitor
 run sh /tmp/make_fixture.sh /tmp/fixture
-docker cp tests/ui_config "$name:/etc/config/flash-monitor"
+docker cp tests/fixtures/ui_config "$name:/etc/config/flash-monitor"
 
 docker exec -d "$name" ubusd
 sleep 1
@@ -109,5 +115,13 @@ if [ "${SKIP_UI:-0}" != "1" ]; then
 	run sh -c 'test -s /tmp/flash-monitor/state.json'
 	interval="$(run uci -q get flash-monitor.main.interval)"
 	[ "$interval" = "7200" ] || { echo "Expected interval 7200, got $interval" >&2; exit 1; }
+	if [ -n "$zh_pkg" ] && [ -f "$zh_pkg" ]; then
+		run uci set luci.languages.zh_cn='简体中文'
+		run uci set luci.main.lang='zh_cn'
+		run uci commit luci
+		run sh -c 'rm -f /tmp/luci-indexcache.*; killall -HUP rpcd 2>/dev/null || true'
+		sleep 1
+		NODE_PATH="${NODE_PATH:-/tmp/pw/node_modules}" node tests/e2e.cjs --zh
+	fi
 	echo "UI tests PASS"
 fi

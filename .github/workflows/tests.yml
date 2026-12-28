@@ -49,16 +49,19 @@ jobs:
           cp -a "${GITHUB_WORKSPACE}/Makefile" \
                 "${GITHUB_WORKSPACE}/htdocs" \
                 "${GITHUB_WORKSPACE}/root" \
+                "${GITHUB_WORKSPACE}/po" \
                 "$pkg_dir/"
-          sed -i "/^include \.\.\/\.\.\/luci\.mk/i PKG_VERSION:=0.1.0\nPKG_RELEASE:=1" "$pkg_dir/Makefile"
+          sed -i "/^include \.\.\/\.\.\/luci\.mk/i PKG_VERSION:=0.1.0\nPKG_RELEASE:=1\nPKG_PO_VERSION:=0.1.0-r1" "$pkg_dir/Makefile"
           ./scripts/feeds update -i
           ./scripts/feeds install luci-app-flash-monitor
-          printf 'CONFIG_PACKAGE_luci-app-flash-monitor=m\n' >> .config
+          printf 'CONFIG_PACKAGE_luci-app-flash-monitor=m\nCONFIG_PACKAGE_luci-i18n-flash-monitor-zh-cn=m\n' >> .config
           make defconfig
           make package/luci-app-flash-monitor/compile V=s
           mkdir -p "${GITHUB_WORKSPACE}/dist"
-          find bin/packages -type f -name 'luci-app-flash-monitor*.${{ matrix.format }}' \
-            -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
+          find bin/packages -type f \( \
+            -name 'luci-app-flash-monitor*.${{ matrix.format }}' -o \
+            -name 'luci-i18n-flash-monitor-zh-cn*.${{ matrix.format }}' \
+          \) -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
 
       - name: Install playwright-core
         run: npm --prefix /tmp/pw install --no-save playwright-core

@@ -1,6 +1,6 @@
 {
 	"admin/services/flash-monitor": {
-		"title": "闪存健康",
+		"title": "Flash Health",
 		"order": 66,
 		"action": {
 			"type": "firstchild"
@@ -10,7 +10,7 @@
 		}
 	},
 	"admin/services/flash-monitor/status": {
-		"title": "状态",
+		"title": "Status",
 		"order": 10,
 		"action": {
 			"type": "view",
@@ -21,7 +21,7 @@
 		}
 	},
 	"admin/services/flash-monitor/settings": {
-		"title": "告警设置",
+		"title": "Settings",
 		"order": 20,
 		"action": {
 			"type": "view",

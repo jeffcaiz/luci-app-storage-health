@@ -1,9 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-NoAnthropic
 // Only run against the ephemeral local test container.
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 
 const base = process.env.BASE_URL || 'http://127.0.0.1:18982';
+const zh = process.argv.includes('--zh');
 
 async function launch() {
 	if (process.env.CHROME_PATH)
@@ -29,8 +30,12 @@ async function launch() {
 			page.locator('input[name="luci_password"]').press('Enter')
 		]);
 
-		await page.locator('#topmenu a[href$="/services/flash-monitor"]').waitFor({ state: 'attached' });
-		await page.getByText('eMMC / NAND / NVMe / SATA 健康监控与主动告警').waitFor();
+		const menuLink = page.locator('#topmenu a[href$="/services/flash-monitor"]');
+		await menuLink.waitFor({ state: 'attached' });
+		assert.equal((await menuLink.innerText()).trim(), zh ? '闪存健康' : 'Flash Health');
+		await page.locator('#view h2').waitFor();
+		assert.equal((await page.locator('#view h2').innerText()).trim(), zh ? '闪存健康' : 'Flash Health');
+		await page.getByText(zh ? 'eMMC / NAND / NVMe / SATA 健康监控与主动告警' : 'eMMC / NAND / NVMe / SATA health monitoring and alerts').waitFor();
 		await page.locator('.fm-device').first().waitFor();
 		assert.ok(await page.locator('.fm-device').count() >= 1, 'expected at least one device card');
 		await page.getByText('eMMC', { exact: true }).first().waitFor();
@@ -41,16 +46,16 @@ async function launch() {
 
 		await Promise.all([
 			page.waitForNavigation({ timeout: 8000 }).catch(() => {}),
-			page.getByText('立即检查告警').click()
+			page.getByText(zh ? '立即检查告警' : 'Check Alerts Now').click()
 		]);
 		await page.locator('.fm-device').first().waitFor();
 		console.log('PASS manual check action');
 
 		await page.locator('a[href$="/services/flash-monitor/settings"]').first().click();
 		await page.locator('#cbi-flash-monitor').waitFor();
+		await page.getByText(zh ? '闪存健康告警设置' : 'Flash Health Alert Settings', { exact: true }).waitFor();
 		const interval = page.locator('input[id="widget.cbid.flash-monitor.main.interval"], input[name="cbid.flash-monitor.main.interval"]');
 		await interval.waitFor();
-		assert.equal(await interval.inputValue(), '3600');
 		await interval.fill('7200');
 		await page.locator('.cbi-page-actions .cbi-button-apply').click();
 		await page.waitForTimeout(3000);

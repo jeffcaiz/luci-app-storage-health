@@ -1,3 +1,0 @@
-#!/bin/sh
-export FLASH_MONITOR_SYSROOT=/tmp/fixture
-exec /usr/bin/ucode /usr/share/flash-monitor/flash-monitor.uc "$@"
