@@ -155,6 +155,12 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
+            for name in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+              case "$name" in
+                luci-app-storage-health*|luci-i18n-storage-health-zh-cn*|SHA256SUMS) ;;
+                *) gh release delete-asset "$TAG" "$name" --yes ;;
+              esac
+            done
             gh release upload "$TAG" dist/*.ipk dist/*.apk dist/SHA256SUMS --clobber
           else
             gh release create "$TAG" dist/*.ipk dist/*.apk dist/SHA256SUMS --title "$TAG" --generate-notes
