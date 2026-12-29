@@ -242,6 +242,14 @@ function load_config() {
 		nand_bad_ratio_crit: 5,
 		repeat_interval: 86400,
 		webhook_url: '',
+		notify_telegram: false,
+		telegram_bot_token: '',
+		telegram_chat_id: '',
+		notify_wecom: false,
+		wecom_webhook_url: '',
+		notify_email: false,
+		email_from: '',
+		email_to: '',
 		notify_script: '',
 		notify_recovery: true
 	};
@@ -303,8 +311,25 @@ function load_config() {
 	if (c.repeat_interval < 60)
 		c.repeat_interval = 60;
 
-	let url = get('webhook_url');
-	c.webhook_url = url == null ? '' : trim('' + url);
+	let webhook = get('webhook_url');
+	c.webhook_url = webhook == null ? '' : trim('' + webhook);
+
+	c.notify_telegram = parse_bool(get('notify_telegram'), false);
+	let tg_token = get('telegram_bot_token');
+	c.telegram_bot_token = tg_token == null ? '' : trim('' + tg_token);
+	let tg_chat = get('telegram_chat_id');
+	c.telegram_chat_id = tg_chat == null ? '' : trim('' + tg_chat);
+
+	c.notify_wecom = parse_bool(get('notify_wecom'), false);
+	let wecom = get('wecom_webhook_url');
+	c.wecom_webhook_url = wecom == null ? '' : trim('' + wecom);
+
+	c.notify_email = parse_bool(get('notify_email'), false);
+	let mail_from = get('email_from');
+	c.email_from = mail_from == null ? '' : trim('' + mail_from);
+	let mail_to = get('email_to');
+	c.email_to = mail_to == null ? '' : trim('' + mail_to);
+
 	let script = get('notify_script');
 	c.notify_script = script == null ? '' : trim('' + script);
 	c.notify_recovery = parse_bool(get('notify_recovery'), true);
@@ -1730,7 +1755,32 @@ function build_payload(res, level, message) {
 	};
 }
 
-function send_webhook(url, payload_file) {
+function fmt_notify_level(level) {
+	if (level == 'critical')
+		return 'CRITICAL';
+	if (level == 'warning')
+		return 'WARNING';
+	if (level == 'recovery')
+		return 'RECOVERY';
+	return level;
+}
+
+function build_notification_text(payload) {
+	let lines = [];
+	lines[length(lines)] = '[' + payload.title + '] ' + fmt_notify_level(payload.level);
+	if (payload.hostname != '')
+		lines[length(lines)] = 'Host: ' + payload.hostname;
+	lines[length(lines)] = 'Time: ' + payload.time;
+	lines[length(lines)] = '';
+	lines[length(lines)] = payload.message;
+	return join('\n', lines);
+}
+
+function email_subject(payload) {
+	return '[' + payload.title + '] ' + fmt_notify_level(payload.level);
+}
+
+function http_post_json(url, body_file, response_file) {
 	let curl = find_tool(['/usr/bin/curl', '/bin/curl', '/usr/sbin/curl', '/sbin/curl']);
 	if (curl == null)
 		curl = find_tool_in_path('curl');
@@ -1739,22 +1789,140 @@ function send_webhook(url, payload_file) {
 		wget = find_tool_in_path('wget');
 	let uclient = find_tool(['/usr/bin/uclient-fetch', '/bin/uclient-fetch', '/usr/sbin/uclient-fetch']);
 
+	fs.writefile(response_file, '');
 	let r = null;
 	if (curl != null) {
 		r = run_cmd(shq(curl) + ' -fsS --max-time 10 -H ' + shq('Content-Type: application/json') +
-			' --data-binary ' + shq('@' + payload_file) + ' ' + shq(url) + ' 2>&1');
+			' -o ' + shq(response_file) + ' --data-binary ' + shq('@' + body_file) + ' ' + shq(url) + ' 2>&1');
 	} else if (wget != null) {
-		r = run_cmd(shq(wget) + ' -q -T 10 -O /dev/null --header=' + shq('Content-Type: application/json') +
-			' --post-file=' + shq(payload_file) + ' ' + shq(url) + ' 2>&1');
+		r = run_cmd(shq(wget) + ' -q -T 10 -O ' + shq(response_file) +
+			' --header=' + shq('Content-Type: application/json') +
+			' --post-file=' + shq(body_file) + ' ' + shq(url) + ' 2>&1');
 	} else if (uclient != null) {
-		r = run_cmd(shq(uclient) + ' -q -O /dev/null --timeout 10 --header=' + shq('Content-Type: application/json') +
-			' --post-file=' + shq(payload_file) + ' ' + shq(url) + ' 2>&1');
+		r = run_cmd(shq(uclient) + ' -q -O ' + shq(response_file) +
+			' --timeout 10 --header=' + shq('Content-Type: application/json') +
+			' --post-file=' + shq(body_file) + ' ' + shq(url) + ' 2>&1');
 	} else {
-		return { ok: false, error: 'curl / wget / uclient-fetch not found' };
+		return { ok: false, error: 'curl / wget / uclient-fetch not found', response: '' };
 	}
+	let response = '';
+	let txt = fs.readfile(response_file);
+	if (txt != null)
+		response = trim('' + txt);
+	if (r.rc == 0)
+		return { ok: true, error: '', response: response };
+	return { ok: false, error: 'HTTP request failed (exit ' + r.rc + '): ' + trim(r.output), response: response };
+}
+
+function send_webhook(cfg, payload_file) {
+	let url = cfg.webhook_url;
+	if (url == '' || (substr(url, 0, 7) != 'http://' && substr(url, 0, 8) != 'https://'))
+		return { ok: false, error: 'Generic webhook URL must start with http:// or https://' };
+	let r = http_post_json(url, payload_file, STATE_DIR + '/response.json');
+	if (!r.ok)
+		return { ok: false, error: 'Webhook: ' + r.error };
+	return { ok: true, error: '' };
+}
+
+function send_telegram(cfg, text) {
+	if (cfg.telegram_bot_token == '' || cfg.telegram_chat_id == '')
+		return { ok: false, error: 'Telegram bot token and chat ID are required' };
+	let body_file = STATE_DIR + '/telegram.json';
+	let response_file = STATE_DIR + '/response.json';
+	fs.writefile(body_file, sprintf('%J\n', {
+		chat_id: cfg.telegram_chat_id,
+		text: text
+	}));
+	let url = 'https://api.telegram.org/bot' + cfg.telegram_bot_token + '/sendMessage';
+	let r = http_post_json(url, body_file, response_file);
+	if (!r.ok)
+		return { ok: false, error: 'Telegram: ' + r.error };
+	let data = null;
+	try { data = json(r.response); } catch (e) { data = null; }
+	if (data == null)
+		return { ok: false, error: 'Telegram returned an invalid response' };
+	if (data.ok === true)
+		return { ok: true, error: '' };
+	let msg = data.description != null ? ('' + data.description) : r.response;
+	return { ok: false, error: 'Telegram API error: ' + msg };
+}
+
+function send_wecom(cfg, text) {
+	let url = cfg.wecom_webhook_url;
+	if (url == '' || (substr(url, 0, 7) != 'http://' && substr(url, 0, 8) != 'https://'))
+		return { ok: false, error: 'WeCom webhook URL must start with http:// or https://' };
+	let content = text;
+	if (length(content) > 1800)
+		content = substr(content, 0, 1800) + '...';
+	let body_file = STATE_DIR + '/wecom.json';
+	let response_file = STATE_DIR + '/response.json';
+	fs.writefile(body_file, sprintf('%J\n', {
+		msgtype: 'text',
+		text: { content: content }
+	}));
+	let r = http_post_json(url, body_file, response_file);
+	if (!r.ok)
+		return { ok: false, error: 'WeCom: ' + r.error };
+	let data = null;
+	try { data = json(r.response); } catch (e) { data = null; }
+	if (data == null)
+		return { ok: false, error: 'WeCom returned an invalid response' };
+	if (data.errcode == 0)
+		return { ok: true, error: '' };
+	let code = data.errcode != null ? ('' + data.errcode) : '?';
+	let msg = data.errmsg != null ? ('' + data.errmsg) : r.response;
+	return { ok: false, error: 'WeCom API error (' + code + '): ' + msg };
+}
+
+function find_mail_helper() {
+	let helper = find_tool([
+		'/usr/sbin/sendmail', '/usr/lib/sendmail',
+		'/usr/bin/mbsmtp', '/usr/sbin/mbsmtp', '/usr/libexec/mbsmtp',
+		'/usr/bin/msmtp', '/usr/sbin/msmtp'
+	]);
+	if (helper != null)
+		return helper;
+	helper = find_tool_in_path('mbsmtp');
+	if (helper == null)
+		helper = find_tool_in_path('msmtp');
+	if (helper == null)
+		helper = find_tool_in_path('sendmail');
+	return helper;
+}
+
+function clean_header(value) {
+	return trim(join(' ', split('' + value, /\r|\n/)));
+}
+
+function send_email(cfg, payload, text) {
+	let helper = find_mail_helper();
+	if (helper == null)
+		return { ok: false, error: 'No sendmail-compatible mail helper found (install mbsmtp-mta or msmtp-mta)' };
+	let to = clean_header(cfg.email_to);
+	if (to == '')
+		return { ok: false, error: 'Email recipient address is required' };
+	let from = clean_header(cfg.email_from);
+	let subject = clean_header(email_subject(payload));
+	let mail_file = STATE_DIR + '/mail.eml';
+	let lines = [];
+	if (from != '')
+		lines[length(lines)] = 'From: ' + from;
+	lines[length(lines)] = 'To: ' + to;
+	lines[length(lines)] = 'Subject: ' + subject;
+	lines[length(lines)] = 'MIME-Version: 1.0';
+	lines[length(lines)] = 'Content-Type: text/plain; charset=UTF-8';
+	lines[length(lines)] = 'Content-Transfer-Encoding: 8bit';
+	lines[length(lines)] = '';
+	lines[length(lines)] = text;
+	fs.writefile(mail_file, join('\n', lines) + '\n');
+	let cmd = shq(helper) + ' -t';
+	if (from != '')
+		cmd += ' -f ' + shq(from);
+	cmd += ' < ' + shq(mail_file) + ' 2>&1';
+	let r = run_cmd(cmd);
 	if (r.rc == 0)
 		return { ok: true, error: '' };
-	return { ok: false, error: 'HTTP request failed (exit ' + r.rc + '): ' + trim(r.output) };
+	return { ok: false, error: 'Mail helper failed (exit ' + r.rc + '): ' + trim(r.output) };
 }
 
 function send_notify_script(script, level, message, payload_file) {
@@ -1775,24 +1943,45 @@ function send_notifications(cfg, level, message, res) {
 	let errors = [];
 	let payload = null;
 	let payload_file = WEBHOOK_FILE;
+	let has_channel = cfg.webhook_url != '' || cfg.notify_telegram || cfg.notify_wecom || cfg.notify_email || cfg.notify_script != '';
 
-	if (cfg.webhook_url != '' || cfg.notify_script != '') {
+	if (has_channel) {
 		ensure_state_dir();
 		payload = build_payload(res, level, message);
 		fs.writefile(WEBHOOK_FILE, sprintf('%J\n', payload));
 	}
 
+	let text = payload != null ? build_notification_text(payload) : '';
+
 	if (cfg.webhook_url != '') {
-		let url = cfg.webhook_url;
-		if (substr(url, 0, 7) != 'http://' && substr(url, 0, 8) != 'https://') {
+		let r = send_webhook(cfg, payload_file);
+		if (!r.ok) {
 			delivered = false;
-			errors[length(errors)] = 'webhook_url must start with http:// or https://';
-		} else {
-			let r = send_webhook(url, payload_file);
-			if (!r.ok) {
-				delivered = false;
-				errors[length(errors)] = r.error;
-			}
+			errors[length(errors)] = r.error;
+		}
+	}
+
+	if (cfg.notify_telegram) {
+		let r = send_telegram(cfg, text);
+		if (!r.ok) {
+			delivered = false;
+			errors[length(errors)] = r.error;
+		}
+	}
+
+	if (cfg.notify_wecom) {
+		let r = send_wecom(cfg, text);
+		if (!r.ok) {
+			delivered = false;
+			errors[length(errors)] = r.error;
+		}
+	}
+
+	if (cfg.notify_email) {
+		let r = send_email(cfg, payload, text);
+		if (!r.ok) {
+			delivered = false;
+			errors[length(errors)] = r.error;
 		}
 	}
 

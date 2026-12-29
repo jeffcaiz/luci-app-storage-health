@@ -10,7 +10,7 @@ The LuCI app reports health and life estimates for eMMC, NAND (MTD/UBI), SPI NOR
 - NAND: UBI bad blocks/reserve/max erase count, MTD bad blocks and ECC errors, optional wear percentage
 - SPI NOR: type, capacity, partitions, bad blocks and ECC errors
 - NVMe / SATA / SCSI / SAS: optional SMART health, wear, temperature, written data and error counters
-- Alerts: life/wear, bad blocks/ECC, SMART errors, disk temperature thresholds, and filesystem usage thresholds; syslog, Webhook JSON, or custom notification script
+- Alerts: life/wear, bad blocks/ECC, SMART errors, disk temperature thresholds, and filesystem usage thresholds; syslog, Webhook JSON, Telegram, WeCom group bot, email (`mbsmtp` helper), or custom notification script
 - No flash writes during polling; alert state stays in `/tmp`
 
 ## Install
@@ -33,7 +33,8 @@ opkg install luci-i18n-storage-health-zh-cn_*.ipk                # optional Chin
 Optional tools:
 
 - `mmc-utils`: adds eMMC EXT_CSD/MMC version details
-- `smartmontools`: enables NVMe/SATA SMART monitoring (about 2.7 MiB with dependencies)
+- `smartmontools`: enables NVMe/SATA/SCSI/SAS SMART monitoring (about 2.7 MiB with dependencies)
+- `mbsmtp` or `msmtp`: optional sendmail-compatible helper required only for email notifications
 
 ## LuCI
 

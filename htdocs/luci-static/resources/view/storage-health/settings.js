@@ -80,10 +80,43 @@ return view.extend({
 		o.rmempty = false;
 		o.description = _('Minimum interval before resending the same active alert, to avoid notification spam.');
 
-		o = s.option(form.Value, 'webhook_url', _('Webhook URL'));
+		o = s.option(form.Value, 'webhook_url', _('Generic webhook URL'));
 		o.default = '';
 		o.placeholder = 'https://example.com/hook';
-		o.description = _('Optional. POSTs alert JSON to this URL using curl, BusyBox wget, or uclient-fetch. Leave empty to disable.');
+		o.description = _('Optional. POSTs the alert JSON payload to this URL using curl, BusyBox wget, or uclient-fetch. Leave empty to disable.');
+
+		o = s.option(form.Flag, 'notify_telegram', _('Telegram notifications'));
+		o.default = '0';
+		o.description = _('Send warnings and recoveries through a Telegram bot.');
+
+		o = s.option(form.Value, 'telegram_bot_token', _('Telegram bot token'));
+		o.password = true;
+		o.depends('notify_telegram', '1');
+		o.placeholder = '123456789:AA...';
+
+		o = s.option(form.Value, 'telegram_chat_id', _('Telegram chat ID'));
+		o.depends('notify_telegram', '1');
+		o.placeholder = '123456789 or -1001234567890';
+
+		o = s.option(form.Flag, 'notify_wecom', _('WeCom group bot notifications'));
+		o.default = '0';
+		o.description = _('Send warnings and recoveries through a WeCom group bot webhook (消息推送).');
+
+		o = s.option(form.Value, 'wecom_webhook_url', _('WeCom webhook URL'));
+		o.depends('notify_wecom', '1');
+		o.placeholder = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...';
+
+		o = s.option(form.Flag, 'notify_email', _('Email notifications'));
+		o.default = '0';
+		o.description = _('Send warnings and recoveries through a sendmail-compatible helper (mbsmtp or msmtp). Configure SMTP servers and credentials in the helper configuration.');
+
+		o = s.option(form.Value, 'email_from', _('From address'));
+		o.depends('notify_email', '1');
+		o.placeholder = 'router@example.com';
+
+		o = s.option(form.Value, 'email_to', _('To address'));
+		o.depends('notify_email', '1');
+		o.placeholder = 'admin@example.com';
 
 		o = s.option(form.Value, 'notify_script', _('Notification script path'));
 		o.default = '';

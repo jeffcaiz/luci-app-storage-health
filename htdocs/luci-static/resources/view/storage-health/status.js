@@ -925,5 +925,9 @@ return view.extend({
 		if (bytes >= 1024)
 			return (bytes / 1024).toFixed(1) + ' KiB';
 		return bytes + ' B';
-	}
+	},
+
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
 });

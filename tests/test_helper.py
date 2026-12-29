@@ -45,7 +45,7 @@ def shquote(value):
     return "'" + value.replace("'", "'\\''") + "'"
 
 
-def set_config(url="", script="/tmp/notify.sh"):
+def set_config(script="/tmp/notify.sh", extra=""):
     cfg = f"""config storage-health 'main'
 	option enabled '1'
 	option interval '3600'
@@ -55,15 +55,15 @@ def set_config(url="", script="/tmp/notify.sh"):
 	option nand_bad_ratio_warn '2'
 	option nand_bad_ratio_crit '5'
 	option repeat_interval '60'
-	option webhook_url '{url}'
 	option notify_script '{script}'
 	option notify_recovery '1'
+{extra}
 """
     dexec("cat >/etc/config/storage-health", input_text=cfg)
 
 
 def reset_state():
-    dexec("rm -rf /tmp/storage-health /tmp/notify.log /tmp/wget.log /tmp/webhook_payload.json")
+    dexec("rm -rf /tmp/storage-health /tmp/notify.log /tmp/wget.log /tmp/channel_payload.json /tmp/mbsmtp.log")
 
 
 def read_state():
@@ -205,19 +205,33 @@ chmod +x /tmp/notify.sh""")
     ubi = device_by_id(data, "ubi:ubi0")
     assert ubi["volumes"][0]["usage_percent"] > 95
 
-    # Reset fixture for webhook test
+    # Telegram notification
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
-    set_config(url="http://example.test/hook", script="")
+    set_config(script="", extra="""\toption notify_telegram '1'
+\toption telegram_bot_token '123456:TESTTOKEN'
+\toption telegram_chat_id '-1001234567890'""")
     reset_state()
+    dexec("if [ -x /usr/bin/curl ]; then mv /usr/bin/curl /usr/bin/curl.real; fi")
     dexec("""mv /usr/bin/wget /usr/bin/wget.real
 cat >/usr/bin/wget <<'SH'
 #!/bin/sh
 printf '%s\\n' "$*" >>/tmp/wget.log
+out=""
+prev=""
+url=""
 for arg in "$@"; do
+	if [ "$prev" = "-O" ]; then out="$arg"; fi
 	case "$arg" in
-		--post-file=*) cp "${arg#--post-file=}" /tmp/webhook_payload.json ;;
+		--post-file=*) cp "${arg#--post-file=}" /tmp/channel_payload.json ;;
+		http*) url="$arg" ;;
 	esac
+	prev="$arg"
 done
+case "$url" in
+	*api.telegram.org*) [ -n "$out" ] && printf '%s\\n' '{"ok":true}' > "$out" ;;
+	*qyapi.weixin.qq.com*) [ -n "$out" ] && printf '%s\\n' '{"errcode":0,"errmsg":"ok"}' > "$out" ;;
+	*) [ -n "$out" ] && printf '%s\\n' '{}' > "$out" ;;
+esac
 exit 0
 SH
 chmod +x /usr/bin/wget""")
@@ -227,15 +241,84 @@ chmod +x /usr/bin/wget""")
     assert data["notification"]["attempted"] is True
     assert data["notification"]["delivered"] is True
     args = dexec("cat /tmp/wget.log").stdout.strip()
+    assert "api.telegram.org/bot123456:TESTTOKEN/sendMessage" in args, args
+    assert "--post-file=/tmp/storage-health/telegram.json" in args, args
+    payload = json.loads(dexec("cat /tmp/channel_payload.json").stdout)
+    assert payload["chat_id"] == "-1001234567890"
+    assert "[Storage Health] WARNING" in payload["text"], payload["text"]
+    assert "Life Time B" in payload["text"], payload["text"]
+
+    # WeCom group bot notification
+    set_config(script="", extra="""\toption notify_wecom '1'
+\toption wecom_webhook_url 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=TESTKEY'""")
+    reset_state()
+    data = helper("check")
+    assert data["notification"]["attempted"] is True
+    assert data["notification"]["delivered"] is True
+    args = dexec("cat /tmp/wget.log").stdout.strip()
+    assert "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=TESTKEY" in args, args
+    payload = json.loads(dexec("cat /tmp/channel_payload.json").stdout)
+    assert payload["msgtype"] == "text"
+    assert "[Storage Health] WARNING" in payload["text"]["content"], payload["text"]["content"]
+    assert "Life Time B" in payload["text"]["content"], payload["text"]["content"]
+
+    # Email notification through a sendmail-compatible mbsmtp helper
+    dexec("""cat >/usr/bin/mbsmtp <<'SH'
+#!/bin/sh
+cat >/tmp/mbsmtp.stdin
+printf '%s\\n' "$*" >/tmp/mbsmtp.log
+exit 0
+SH
+chmod +x /usr/bin/mbsmtp""")
+    set_config(script="", extra="""\toption notify_email '1'
+\toption email_from 'sender@example.com'
+\toption email_to 'admin@example.com,ops@example.com'""")
+    reset_state()
+    data = helper("check")
+    assert data["notification"]["attempted"] is True
+    assert data["notification"]["delivered"] is True
+    assert dexec("cat /tmp/mbsmtp.log").stdout.strip() == "-t -f sender@example.com"
+    mail = dexec("cat /tmp/mbsmtp.stdin").stdout
+    assert "From: sender@example.com" in mail, mail
+    assert "To: admin@example.com,ops@example.com" in mail, mail
+    assert "Subject: [Storage Health] WARNING" in mail, mail
+    assert "Life Time B" in mail, mail
+
+    # Email notification through msmtp (same sendmail contract)
+    dexec("mv /usr/bin/mbsmtp /usr/bin/mbsmtp.saved")
+    dexec("""cat >/usr/bin/msmtp <<'SH'
+#!/bin/sh
+cat >/tmp/mbsmtp.stdin
+printf '%s\\n' "$*" >/tmp/mbsmtp.log
+exit 0
+SH
+chmod +x /usr/bin/msmtp""")
+    reset_state()
+    data = helper("check")
+    assert data["notification"]["attempted"] is True
+    assert data["notification"]["delivered"] is True
+    assert dexec("cat /tmp/mbsmtp.log").stdout.strip() == "-t -f sender@example.com"
+    assert "Life Time B" in dexec("cat /tmp/mbsmtp.stdin").stdout
+    dexec("mv /usr/bin/mbsmtp.saved /usr/bin/mbsmtp")
+
+    # Generic webhook notification
+    set_config(script="", extra="\toption webhook_url 'http://example.test/hook'")
+    reset_state()
+    data = helper("check")
+    assert data["notification"]["attempted"] is True
+    assert data["notification"]["delivered"] is True
+    args = dexec("cat /tmp/wget.log").stdout.strip()
     assert "http://example.test/hook" in args, args
-    assert "Content-Type: application/json" in args, args
-    assert "--post-file=" in args, args
-    payload = json.loads(dexec("cat /tmp/webhook_payload.json").stdout)
+    assert "--post-file=/tmp/storage-health/webhook.json" in args, args
+    payload = json.loads(dexec("cat /tmp/storage-health/webhook.json").stdout)
     assert payload["level"] == "warning"
     assert payload["alerts"][0]["code"] == "emmc_life_b"
     assert payload["message"]
 
-    # Webhook failure sets needs_retry and retries on the next check
+    # HTTP delivery failure sets needs_retry and retries on the next check
+    set_config(script="", extra="""\toption notify_telegram '1'
+\toption telegram_bot_token '123456:TESTTOKEN'
+\toption telegram_chat_id '-1001234567890'""")
     dexec("""cat >/usr/bin/wget <<'SH'
 #!/bin/sh
 printf '%s\\n' "$*" >>/tmp/wget.log
@@ -243,7 +326,8 @@ exit 1
 SH
 chmod +x /usr/bin/wget""")
     write_fixture("/sys/class/block/mmcblk0/device/life_time", "0x0a 0x01")
-    before = len(dexec("cat /tmp/wget.log").stdout.splitlines())
+    reset_state()
+    before = 0
     data = helper("check")
     assert data["notification"]["attempted"] is True
     assert data["notification"]["delivered"] is False
@@ -254,9 +338,10 @@ chmod +x /usr/bin/wget""")
     assert after >= before + 2, (before, after)
 
     dexec("mv /usr/bin/wget.real /usr/bin/wget")
+    dexec("if [ -x /usr/bin/curl.real ]; then mv /usr/bin/curl.real /usr/bin/curl; fi")
 
     # Daemon wrapper runs an immediate check and stops cleanly on SIGTERM
-    set_config(url="", script="")
+    set_config(script="")
     reset_state()
     proc = subprocess.run(
         ["docker", "exec", CONTAINER, "sh", "-c",
@@ -271,7 +356,7 @@ chmod +x /usr/bin/wget""")
     # Optional SMART collector (fake smartctl)
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
     dexec("cp /tmp/fake-smartctl /usr/sbin/smartctl && chmod 0755 /usr/sbin/smartctl")
-    set_config(url="", script="/tmp/notify.sh")
+    set_config(script="/tmp/notify.sh")
     dexec("rm -f /tmp/notify.log")
     reset_state()
 

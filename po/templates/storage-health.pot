@@ -557,3 +557,66 @@ msgstr ""
 
 msgid "mtd%s \"%s\"%s"
 msgstr ""
+
+msgid "Telegram notifications"
+msgstr ""
+
+msgid "Send warnings and recoveries through a Telegram bot."
+msgstr ""
+
+msgid "Telegram bot token"
+msgstr ""
+
+msgid "Telegram chat ID"
+msgstr ""
+
+msgid "WeCom group bot notifications"
+msgstr ""
+
+msgid "Send warnings and recoveries through a WeCom group bot webhook (消息推送)."
+msgstr ""
+
+msgid "WeCom webhook URL"
+msgstr ""
+
+msgid "Email notifications"
+msgstr ""
+
+msgid "Send warnings and recoveries by email. Requires the mbsmtp helper."
+msgstr ""
+
+msgid "SMTP server"
+msgstr ""
+
+msgid "SMTP port"
+msgstr ""
+
+msgid "SMTP security"
+msgstr ""
+
+msgid "STARTTLS"
+msgstr ""
+
+msgid "SMTPS (implicit TLS)"
+msgstr ""
+
+msgid "SMTP username"
+msgstr ""
+
+msgid "SMTP password"
+msgstr ""
+
+msgid "From address"
+msgstr ""
+
+msgid "To address"
+msgstr ""
+
+msgid "Generic webhook URL"
+msgstr ""
+
+msgid "Optional. POSTs the alert JSON payload to this URL using curl, BusyBox wget, or uclient-fetch. Leave empty to disable."
+msgstr ""
+
+msgid "Send warnings and recoveries through a sendmail-compatible helper (mbsmtp or msmtp). Configure SMTP servers and credentials in the helper configuration."
+msgstr ""

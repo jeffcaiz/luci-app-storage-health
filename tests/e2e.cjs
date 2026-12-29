@@ -40,6 +40,7 @@ async function launch() {
 		assert.ok(await page.locator('.fm-device').count() >= 1, 'expected at least one device card');
 		await page.locator('#indicators [data-indicator="poll-status"]').waitFor({ state: 'attached' });
 		assert.equal(await page.getByRole('button', { name: zh ? '刷新' : 'Refresh' }).count(), 0);
+		assert.equal(await page.locator('.cbi-page-actions').count(), 0, 'status page should not show edit/apply footer');
 		for (const kind of ['eMMC', 'NAND / UBI', 'NVMe', 'SATA SSD'])
 			await page.locator('.fm-device').filter({ hasText: kind }).first().waitFor();
 		console.log('PASS status page loaded rendered devices');

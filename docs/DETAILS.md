@@ -115,8 +115,12 @@ Attention is shown in the UI only; warning and critical trigger external notific
 - The daemon runs a check every `interval` seconds, calling the same collector as the status page.
 - Channels:
   - syslog via `logger -t storage-health` (`daemon.warn` / `daemon.err` / `daemon.notice`)
-  - Webhook: JSON POST using `curl`, BusyBox `wget`, or `uclient-fetch`
+  - Generic webhook: raw alert JSON POST using `curl`, BusyBox `wget`, or `uclient-fetch`
+  - Telegram Bot API (`sendMessage`)
+  - WeCom group bot webhook (`msgtype: text`)
+  - Email through the optional `mbsmtp` helper
   - Notification script: absolute path executed with arguments `level message json_file`
+- Generic webhook treats any successful HTTP response as delivery; Telegram and WeCom validate the API response (`ok` / `errcode`).
 - Alert state lives in `/tmp/storage-health/state.json`; no flash writes are made.
 - Deduplication uses an alert signature (level + device + code). Active alerts repeat every `repeat_interval` seconds.
 - Delivery failures set `needs_retry` and are retried on the next check.
@@ -138,13 +142,27 @@ Attention is shown in the UI only; warning and critical trigger external notific
 | `nand_bad_ratio_warn` | `2` | NAND/UBI bad block ratio warning threshold (%) |
 | `nand_bad_ratio_crit` | `5` | NAND/UBI bad block ratio critical threshold (%) |
 | `repeat_interval` | `86400` | Minimum interval before repeating an active alert (seconds) |
-| `webhook_url` | empty | Webhook URL; empty disables it |
+| `webhook_url` | empty | Generic webhook URL; receives the raw alert JSON payload |
+| `notify_telegram` | `0` | Enable Telegram notifications |
+| `telegram_bot_token` | empty | Telegram Bot API token |
+| `telegram_chat_id` | empty | Telegram chat ID (user, group, or channel) |
+| `notify_wecom` | `0` | Enable WeCom group bot notifications |
+| `wecom_webhook_url` | empty | WeCom group bot webhook URL |
+| `notify_email` | `0` | Enable email notifications |
+| `email_from` | empty | Sender address; empty uses the helper's configured account |
+| `email_to` | empty | Recipient address (comma-separated list supported) |
 | `notify_script` | empty | Absolute path of notification script; empty disables it |
 | `notify_recovery` | `1` | Send a recovery notification when alerts return to normal |
 
-## Webhook JSON
+## Notification channels
 
-Alert payload example:
+- **Generic webhook**: posts the raw alert JSON payload to the configured URL and treats HTTP success as delivery. This payload is app-specific, not a universal standard; it is intended for custom integrations and relay scripts.
+- **Telegram**: posts `{"chat_id":"...","text":"..."}` to `https://api.telegram.org/bot<token>/sendMessage` and checks `ok: true` in the response.
+- **WeCom group bot**: posts `{"msgtype":"text","text":{"content":"..."}}` to the configured webhook URL and checks `errcode: 0`.
+- **Email**: uses a sendmail-compatible helper in sendmail mode (message on stdin, `-t`, optional `-f from`). It discovers `/usr/sbin/sendmail`, `/usr/lib/sendmail`, `mbsmtp`, `msmtp`, or `sendmail` in `PATH`. Install either `mbsmtp-mta` / `msmtp-mta` (which provide the `sendmail` symlink) or the base `mbsmtp` / `msmtp` binary, and configure SMTP server, TLS, and credentials in `/etc/mbsmtprc` or `/etc/msmtprc`. The helper is optional and is not a dependency of this package.
+- **Notification script**: receives `level`, `message`, and the path to a JSON payload file. The JSON payload is app-specific (not a universal webhook standard); it is intended for scripts and custom integrations.
+
+Generic webhook and script payload example:
 
 ```json
 {
@@ -177,6 +195,8 @@ Configure `notify_script` as an absolute executable path:
 ```sh
 /path/to/script "warning" "Alert message" "/tmp/storage-health/webhook.json"
 ```
+
+Use the script hook for unsupported services such as Bark, DingTalk, Feishu, Server酱, ntfy, or Gotify.
 
 ## Internationalization
 
