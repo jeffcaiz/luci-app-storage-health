@@ -1,7 +1,7 @@
 #!/bin/sh
 
 UCODE_BIN="/usr/bin/ucode"
-MAIN="/usr/share/ucode/flash-monitor/flash-monitor.uc"
+MAIN="/usr/share/ucode/storage-health/storage-health.uc"
 
 case "${1:-status}" in
 	daemon)
@@ -9,7 +9,7 @@ case "${1:-status}" in
 		trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null; fi; exit 0' TERM INT
 		while :; do
 			"$UCODE_BIN" "$MAIN" check >/dev/null 2>&1
-			interval="$(uci -q get flash-monitor.main.interval 2>/dev/null)"
+			interval="$(uci -q get storage-health.main.interval 2>/dev/null)"
 			case "$interval" in
 				''|*[!0-9]*) interval=3600 ;;
 			esac

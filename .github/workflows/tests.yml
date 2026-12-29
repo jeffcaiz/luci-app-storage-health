@@ -44,7 +44,7 @@ jobs:
           tar --strip-components=1 -xaf "/tmp/$sdk_name" -C /tmp/sdk
           cd /tmp/sdk
           ./scripts/feeds update base luci
-          pkg_dir="feeds/luci/applications/luci-app-flash-monitor"
+          pkg_dir="feeds/luci/applications/luci-app-storage-health"
           mkdir -p "$pkg_dir"
           cp -a "${GITHUB_WORKSPACE}/Makefile" \
                 "${GITHUB_WORKSPACE}/htdocs" \
@@ -53,14 +53,14 @@ jobs:
                 "$pkg_dir/"
           sed -i "/^include \.\.\/\.\.\/luci\.mk/i PKG_VERSION:=0.1.0\nPKG_RELEASE:=1\nPKG_PO_VERSION:=0.1.0-r1" "$pkg_dir/Makefile"
           ./scripts/feeds update -i
-          ./scripts/feeds install luci-app-flash-monitor
-          printf 'CONFIG_PACKAGE_luci-app-flash-monitor=m\nCONFIG_PACKAGE_luci-i18n-flash-monitor-zh-cn=m\n' >> .config
+          ./scripts/feeds install luci-app-storage-health
+          printf 'CONFIG_PACKAGE_luci-app-storage-health=m\nCONFIG_PACKAGE_luci-i18n-storage-health-zh-cn=m\n' >> .config
           make defconfig
-          make package/luci-app-flash-monitor/compile V=s
+          make package/luci-app-storage-health/compile V=s
           mkdir -p "${GITHUB_WORKSPACE}/dist"
           find bin/packages -type f \( \
-            -name 'luci-app-flash-monitor*.${{ matrix.format }}' -o \
-            -name 'luci-i18n-flash-monitor-zh-cn*.${{ matrix.format }}' \
+            -name 'luci-app-storage-health*.${{ matrix.format }}' -o \
+            -name 'luci-i18n-storage-health-zh-cn*.${{ matrix.format }}' \
           \) -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
 
       - name: Install playwright-core

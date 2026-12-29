@@ -6,10 +6,10 @@ return view.extend({
 	render: function() {
 		var m, s, o;
 
-		m = new form.Map('flash-monitor', _('Flash Health Alert Settings'),
+		m = new form.Map('storage-health', _('Storage Health Alert Settings'),
 			_('Configure background polling and active alerts. Reading sysfs/MTD/UBI/SMART does not write to flash; alert state is kept in tmpfs (/tmp).'));
 
-		s = m.section(form.NamedSection, 'main', 'flash-monitor', _('Monitoring and Alerts'));
+		s = m.section(form.NamedSection, 'main', 'storage-health', _('Monitoring and Alerts'));
 
 		o = s.option(form.Flag, 'enabled', _('Enable background monitoring and alerts'));
 		o.default = '1';
@@ -32,6 +32,30 @@ return view.extend({
 		o.datatype = 'range(1,100)';
 		o.rmempty = false;
 		o.description = _('Triggers a critical alert at this percentage; should be higher than the warning threshold.');
+
+		o = s.option(form.Value, 'usage_warn_percent', _('Usage warning threshold (%)'));
+		o.default = '85';
+		o.datatype = 'range(1,99)';
+		o.rmempty = false;
+		o.description = _('Triggers a warning when eMMC, UBI volume, or SSD filesystem usage reaches this percentage.');
+
+		o = s.option(form.Value, 'usage_crit_percent', _('Usage critical threshold (%)'));
+		o.default = '95';
+		o.datatype = 'range(1,100)';
+		o.rmempty = false;
+		o.description = _('Triggers a critical alert at this usage percentage; should be higher than the warning threshold. HDDs are not checked for usage.');
+
+		o = s.option(form.Value, 'temp_warn_c', _('Temperature warning threshold (°C)'));
+		o.default = '60';
+		o.datatype = 'range(0,150)';
+		o.rmempty = false;
+		o.description = _('Triggers a warning when a SMART disk temperature reaches this value.');
+
+		o = s.option(form.Value, 'temp_crit_c', _('Temperature critical threshold (°C)'));
+		o.default = '75';
+		o.datatype = 'range(1,150)';
+		o.rmempty = false;
+		o.description = _('Triggers a critical alert at this temperature; should be higher than the warning threshold. eMMC/NAND do not expose a temperature sensor here.');
 
 		o = s.option(form.Value, 'nand_pe_cycles', _('NAND rated P/E cycles'));
 		o.default = '0';
@@ -63,7 +87,7 @@ return view.extend({
 
 		o = s.option(form.Value, 'notify_script', _('Notification script path'));
 		o.default = '';
-		o.placeholder = '/usr/share/ucode/flash-monitor/my-notify.sh';
+		o.placeholder = '/usr/share/ucode/storage-health/my-notify.sh';
 		o.description = _('Optional. Executed on alerts with arguments: level, message, and path to the full JSON file.');
 
 		o = s.option(form.Flag, 'notify_recovery', _('Notify on recovery'));

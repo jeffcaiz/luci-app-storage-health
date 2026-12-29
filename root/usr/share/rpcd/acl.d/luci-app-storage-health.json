@@ -1,0 +1,14 @@
+{
+	"luci-app-storage-health": {
+		"description": "View storage health and configure alerts",
+		"read": {
+			"file": {
+				"/usr/libexec/storage-health": [ "exec" ]
+			},
+			"uci": [ "storage-health" ]
+		},
+		"write": {
+			"uci": [ "storage-health" ]
+		}
+	}
+}

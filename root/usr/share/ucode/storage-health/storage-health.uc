@@ -3,11 +3,11 @@
 const fs = require('fs');
 const uci = require('uci');
 
-const CONFIG_NAME = 'flash-monitor';
-const STATE_DIR = '/tmp/flash-monitor';
+const CONFIG_NAME = 'storage-health';
+const STATE_DIR = '/tmp/storage-health';
 const STATE_FILE = STATE_DIR + '/state.json';
 const WEBHOOK_FILE = STATE_DIR + '/webhook.json';
-const SYSROOT = getenv('FLASH_MONITOR_SYSROOT') || '';
+const SYSROOT = getenv('STORAGE_HEALTH_SYSROOT') || '';
 
 const LEVEL_RANK = { normal: 0, attention: 1, warning: 2, critical: 3 };
 const LEVEL_LABEL = { normal: 'Normal', attention: 'Attention', warning: 'Warning', critical: 'Critical' };
@@ -233,6 +233,10 @@ function load_config() {
 		interval: 3600,
 		warn_percent: 75,
 		crit_percent: 95,
+		usage_warn_percent: 85,
+		usage_crit_percent: 95,
+		temp_warn_c: 60,
+		temp_crit_c: 75,
 		nand_pe_cycles: 0,
 		nand_bad_ratio_warn: 2,
 		nand_bad_ratio_crit: 5,
@@ -265,6 +269,24 @@ function load_config() {
 		c.crit_percent = c.warn_percent + 5 > 100 ? 100 : c.warn_percent + 5;
 	if (c.crit_percent <= c.warn_percent)
 		c.warn_percent = c.crit_percent - 1;
+
+	c.usage_warn_percent = to_int(get('usage_warn_percent'), 85);
+	if (c.usage_warn_percent < 1 || c.usage_warn_percent > 99)
+		c.usage_warn_percent = 85;
+	c.usage_crit_percent = to_int(get('usage_crit_percent'), 95);
+	if (c.usage_crit_percent <= c.usage_warn_percent || c.usage_crit_percent > 100)
+		c.usage_crit_percent = c.usage_warn_percent + 5 > 100 ? 100 : c.usage_warn_percent + 5;
+	if (c.usage_crit_percent <= c.usage_warn_percent)
+		c.usage_warn_percent = c.usage_crit_percent - 1;
+
+	c.temp_warn_c = to_int(get('temp_warn_c'), 60);
+	if (c.temp_warn_c < 0 || c.temp_warn_c > 150)
+		c.temp_warn_c = 60;
+	c.temp_crit_c = to_int(get('temp_crit_c'), 75);
+	if (c.temp_crit_c <= c.temp_warn_c || c.temp_crit_c > 150)
+		c.temp_crit_c = c.temp_warn_c + 5 > 150 ? 150 : c.temp_warn_c + 5;
+	if (c.temp_crit_c <= c.temp_warn_c)
+		c.temp_warn_c = c.temp_crit_c - 1;
 
 	c.nand_pe_cycles = to_int(get('nand_pe_cycles'), 0);
 	if (c.nand_pe_cycles < 0)
@@ -368,6 +390,12 @@ function source_belongs_to_dev(src, devname) {
 		if (length(tail) > 0 && match(tail, /^[0-9]+$/) != null)
 			return true;
 	}
+	let plain = '/dev/' + devname;
+	if (substr(src, 0, length(plain)) == plain) {
+		let tail = substr(src, length(plain));
+		if (length(tail) > 0 && match(tail, /^[0-9]+$/) != null)
+			return true;
+	}
 	return false;
 }
 
@@ -405,7 +433,7 @@ function df_usage(mountpoint) {
 	return null;
 }
 
-function compute_usage(devname) {
+function compute_usage(devname, allow_root_fallback) {
 	let mounts = read_mounts();
 	if (length(mounts) == 0)
 		return { used_bytes: null, total_kb: 0 };
@@ -470,6 +498,8 @@ function compute_usage(devname) {
 		used_kb += u.used_kb;
 	}
 	if (!found || used_kb <= 0) {
+		if (allow_root_fallback === false)
+			return { used_bytes: found ? used_kb * 1024 : null, total_kb: total_kb };
 		let u = df_usage('/');
 		if (u != null && u.used_kb > 0)
 			return { used_bytes: u.used_kb * 1024, total_kb: total_kb };
@@ -569,6 +599,45 @@ function add_life_alert(dev, label, info, cfg, code_a) {
 		{ slot: slot, percent: pct, threshold: threshold });
 }
 
+function usage_percent_from_bytes(used, total) {
+	if (used == null || total == null || total <= 0 || used < 0)
+		return null;
+	let pct = used * 100.0 / total;
+	if (pct > 100.0)
+		pct = 100.0;
+	return pct;
+}
+
+function add_usage_alerts(dev, pct, cfg, code, label, params) {
+	if (pct == null)
+		return;
+	let p = params != null ? params : {};
+	p.percent = pct;
+	if (pct >= cfg.usage_crit_percent) {
+		p.threshold = cfg.usage_crit_percent;
+		add_alert(dev, 'critical', code,
+			sprintf('%s usage %.1f%% reached critical threshold %s%%', label, pct, cfg.usage_crit_percent), p);
+	} else if (pct >= cfg.usage_warn_percent) {
+		p.threshold = cfg.usage_warn_percent;
+		add_alert(dev, 'warning', code,
+			sprintf('%s usage %.1f%% reached warning threshold %s%%', label, pct, cfg.usage_warn_percent), p);
+	}
+}
+
+function add_temp_alerts(dev, cfg) {
+	if (dev.temperature_c == null)
+		return;
+	let t = int(dev.temperature_c);
+	if (t >= cfg.temp_crit_c)
+		add_alert(dev, 'critical', 'smart_temp',
+			sprintf('SMART temperature %d C reached critical threshold %s C', t, cfg.temp_crit_c),
+			{ temp: t, threshold: cfg.temp_crit_c });
+	else if (t >= cfg.temp_warn_c)
+		add_alert(dev, 'warning', 'smart_temp',
+			sprintf('SMART temperature %d C reached warning threshold %s C', t, cfg.temp_warn_c),
+			{ temp: t, threshold: cfg.temp_warn_c });
+}
+
 function collect_emmc(cfg, state, nextBaseline) {
 	let list = fs.lsdir(spath('/sys/class/block'));
 	if (list == null)
@@ -660,6 +729,7 @@ function collect_emmc(cfg, state, nextBaseline) {
 		let bytes = sectors == null ? null : sectors * 512;
 		let usage = compute_usage(name);
 		let used_bytes = usage.used_bytes;
+		let usage_pct = usage_percent_from_bytes(used_bytes, bytes);
 
 		let life_a = life_from_code(life_a_code);
 		let life_b = life_from_code(life_b_code);
@@ -677,6 +747,7 @@ function collect_emmc(cfg, state, nextBaseline) {
 			capacity: fmt_capacity(bytes),
 			used: used_bytes == null ? 'Unknown' : fmt_bytes(used_bytes),
 			usable: fmt_bytes(bytes),
+			usage_percent: usage_pct,
 			mmc_version: mmc_ver,
 			ext_csd_rev: ext_rev,
 			life_a_raw: life_a.raw,
@@ -711,6 +782,7 @@ function collect_emmc(cfg, state, nextBaseline) {
 		else if (pre_eol.code == 2)
 			add_alert(dev, 'warning', 'emmc_pre_eol',
 				'Pre EOL status is warning (0x02); the eMMC is approaching end of life', { code: 2 });
+		add_usage_alerts(dev, usage_pct, cfg, 'emmc_usage', 'eMMC');
 		if (dev.telemetry_missing) {
 			dev.note_code = 'emmc_telemetry_missing';
 			dev.note = 'eMMC life time data is unavailable (kernel sysfs fields missing and mmc-utils not installed).';
@@ -869,6 +941,12 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 		let bad_ratio = total_pebs > 0 ? bad * 100.0 / total_pebs : 0;
 		let reserve = u.reserved_for_bad == null ? 0 : u.reserved_for_bad;
 		let wear = (cfg.nand_pe_cycles > 0 && u.max_ec != null) ? u.max_ec * 100.0 / cfg.nand_pe_cycles : null;
+		for (let vi = 0; vi < length(u.volumes); vi++) {
+			let vol = u.volumes[vi];
+			let cap = (vol.usable_eb_size != null && vol.reserved_ebs != null)
+				? vol.usable_eb_size * vol.reserved_ebs : null;
+			vol.usage_percent = usage_percent_from_bytes(vol.data_bytes, cap);
+		}
 
 		let dev = {
 			id: 'ubi:' + u.name,
@@ -909,9 +987,12 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 		if (u.ro_mode == 1)
 			add_alert(dev, 'critical', 'ubi_ro_mode', 'UBI switched to read-only mode; the flash may have serious errors');
 		for (let vi = 0; vi < length(u.volumes); vi++) {
-			if (u.volumes[vi].corrupted == 1)
+			let vol = u.volumes[vi];
+			if (vol.corrupted == 1)
 				add_alert(dev, 'critical', 'ubi_vol_corrupted',
-					'UBI volume ' + u.volumes[vi].name + ' is corrupted', { volume: u.volumes[vi].name });
+					'UBI volume ' + vol.name + ' is corrupted', { volume: vol.name });
+			add_usage_alerts(dev, vol.usage_percent, cfg, 'ubi_vol_usage',
+				sprintf('UBI volume %s', vol.name), { volume: vol.name });
 		}
 		if (bad > 0 && reserve == 0)
 			add_alert(dev, 'critical', 'ubi_bad_reserve',
@@ -1180,11 +1261,12 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 	if (rotational == null && data.rotation_rate != null)
 		rotational = int(data.rotation_rate) > 0 ? 1 : 0;
 
+	let is_scsi = !is_nvme && lc(protocol) == 'scsi';
 	let kind = is_nvme ? 'nvme' : 'ssd';
-	let kind_label = is_nvme ? 'NVMe' : (is_usb ? 'USB SSD' : 'SATA SSD');
+	let kind_label = is_nvme ? 'NVMe' : (is_usb ? 'USB SSD' : (is_scsi ? 'SCSI/SAS SSD' : 'SATA SSD'));
 	if (!is_nvme && rotational == 1) {
 		kind = 'hdd';
-		kind_label = is_usb ? 'USB HDD' : 'SATA HDD';
+		kind_label = is_usb ? 'USB HDD' : (is_scsi ? 'SCSI/SAS HDD' : 'SATA HDD');
 	}
 
 	let bytes = null;
@@ -1196,6 +1278,16 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		let sectors = read_int('/sys/class/block/' + nm + '/size');
 		if (sectors != null)
 			bytes = sectors * 512;
+	}
+
+	let usage_pct = null;
+	let used_text = 'Unknown';
+	if (is_nvme || kind !== 'hdd') {
+		let usage = compute_usage(nm, false);
+		if (usage != null && usage.used_bytes != null) {
+			used_text = fmt_bytes(usage.used_bytes);
+			usage_pct = usage_percent_from_bytes(usage.used_bytes, bytes);
+		}
 	}
 
 	let model = devinfo.model_name != null ? ('' + devinfo.model_name) : read_trim('/sys/class/block/' + nm + '/device/model');
@@ -1215,6 +1307,8 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		firmware: devinfo.firmware_version != null ? ('' + devinfo.firmware_version) : '',
 		capacity: fmt_capacity(bytes),
 		usable: fmt_bytes(bytes),
+		used: used_text,
+		usage_percent: usage_pct,
 		smart_passed: (data.smart_status != null && data.smart_status.passed != null) ? (data.smart_status.passed === true) : null,
 		temperature_c: null,
 		power_on_hours: null,
@@ -1418,6 +1512,9 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		nextBaseline.smart[nm] = next;
 	}
 
+	if (dev.kind === 'nvme' || dev.kind === 'ssd')
+		add_usage_alerts(dev, dev.usage_percent, cfg, 'smart_usage', 'Disk');
+	add_temp_alerts(dev, cfg);
 	finalize_device(dev);
 	return dev;
 }
@@ -1571,8 +1668,12 @@ function alert_signature(res) {
 	let parts = [];
 	for (let i = 0; i < length(res.alerts); i++) {
 		let a = res.alerts[i];
-		if (a.level == 'warning' || a.level == 'critical')
-			parts[length(parts)] = a.level + ':' + a.device_id + ':' + a.code;
+		if (a.level == 'warning' || a.level == 'critical') {
+			let suffix = '';
+			if (a.code == 'ubi_vol_usage' && a.params != null && a.params.volume != null)
+				suffix = ':' + a.params.volume;
+			parts[length(parts)] = a.level + ':' + a.device_id + ':' + a.code + suffix;
+		}
 	}
 	return join(';', parts);
 }
@@ -1594,7 +1695,7 @@ function send_syslog(level, message) {
 	if (logger == null)
 		return false;
 	let prio = level == 'critical' ? 'daemon.err' : (level == 'warning' ? 'daemon.warn' : 'daemon.notice');
-	run_cmd(shq(logger) + ' -t flash-monitor -p ' + shq(prio) + ' ' + shq('[flash-monitor] ' + message) + ' 2>/dev/null');
+	run_cmd(shq(logger) + ' -t storage-health -p ' + shq(prio) + ' ' + shq('[storage-health] ' + message) + ' 2>/dev/null');
 	return true;
 }
 
@@ -1619,7 +1720,7 @@ function build_payload(res, level, message) {
 		}
 	}
 	return {
-		title: 'Flash Monitor',
+		title: 'Storage Health',
 		hostname: hostname,
 		timestamp: now,
 		time: fmt_time(now),

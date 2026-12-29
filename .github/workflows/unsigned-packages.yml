@@ -25,12 +25,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sh -n root/usr/libexec/flash-monitor \
-                root/etc/init.d/flash-monitor \
-                root/etc/uci-defaults/90_luci-app-flash-monitor \
+          sh -n root/usr/libexec/storage-health \
+                root/etc/init.d/storage-health \
+                root/etc/uci-defaults/90_luci-app-storage-health \
                 tests/run.sh tests/fixtures/make_fixture.sh tests/fixtures/fixture-wrapper tests/fixtures/fake-smartctl
-          node --check htdocs/luci-static/resources/view/flash-monitor/status.js
-          node --check htdocs/luci-static/resources/view/flash-monitor/settings.js
+          node --check htdocs/luci-static/resources/view/storage-health/status.js
+          node --check htdocs/luci-static/resources/view/storage-health/settings.js
           node --check tests/e2e.cjs
           python3 -m py_compile tests/test_helper.py
           for f in root/usr/share/luci/menu.d/*.json root/usr/share/rpcd/acl.d/*.json; do
@@ -99,7 +99,7 @@ jobs:
           set -euo pipefail
           cd /tmp/sdk
           ./scripts/feeds update base luci
-          pkg_dir="feeds/luci/applications/luci-app-flash-monitor"
+          pkg_dir="feeds/luci/applications/luci-app-storage-health"
           mkdir -p "$pkg_dir"
           cp -a "${GITHUB_WORKSPACE}/Makefile" \
                 "${GITHUB_WORKSPACE}/htdocs" \
@@ -108,14 +108,14 @@ jobs:
                 "$pkg_dir/"
           sed -i "/^include \.\.\/\.\.\/luci\.mk/i PKG_VERSION:=${{ steps.ver.outputs.pkg_ver }}\nPKG_RELEASE:=${{ steps.ver.outputs.pkg_rel }}\nPKG_PO_VERSION:=${{ steps.ver.outputs.pkg_po_ver }}" "$pkg_dir/Makefile"
           ./scripts/feeds update -i
-          ./scripts/feeds install luci-app-flash-monitor
-          printf 'CONFIG_PACKAGE_luci-app-flash-monitor=m\nCONFIG_PACKAGE_luci-i18n-flash-monitor-zh-cn=m\n' >> .config
+          ./scripts/feeds install luci-app-storage-health
+          printf 'CONFIG_PACKAGE_luci-app-storage-health=m\nCONFIG_PACKAGE_luci-i18n-storage-health-zh-cn=m\n' >> .config
           make defconfig
-          make package/luci-app-flash-monitor/compile V=s
+          make package/luci-app-storage-health/compile V=s
           mkdir -p "${GITHUB_WORKSPACE}/dist"
           find bin/packages -type f \( \
-            -name 'luci-app-flash-monitor*.${{ matrix.format }}' -o \
-            -name 'luci-i18n-flash-monitor-zh-cn*.${{ matrix.format }}' \
+            -name 'luci-app-storage-health*.${{ matrix.format }}' -o \
+            -name 'luci-i18n-storage-health-zh-cn*.${{ matrix.format }}' \
           \) -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
           ls -lh "${GITHUB_WORKSPACE}/dist/"
 

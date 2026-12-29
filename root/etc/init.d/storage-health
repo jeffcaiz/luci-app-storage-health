@@ -6,12 +6,12 @@ USE_PROCD=1
 start_service() {
 	local enabled
 
-	config_load flash-monitor
+	config_load storage-health
 	config_get_bool enabled main enabled 1
 	[ "$enabled" -eq 1 ] || return 0
 
 	procd_open_instance
-	procd_set_param command /usr/libexec/flash-monitor daemon
+	procd_set_param command /usr/libexec/storage-health daemon
 	procd_set_param respawn 3600 5 0
 	procd_set_param term_timeout 5
 	procd_close_instance
@@ -23,5 +23,5 @@ reload_service() {
 }
 
 service_triggers() {
-	procd_add_reload_trigger "flash-monitor"
+	procd_add_reload_trigger "storage-health"
 }

@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: luci-app-flash-monitor\n"
+"Project-Id-Version: luci-app-storage-health\n"
 "PO-Revision-Date: 2026-12-28 00:00+0000\n"
 "Last-Translator: Jeff Cai <13936976+jeffcaiz@users.noreply.github.com>\n"
 "Language-Team: Simplified Chinese\n"
@@ -23,15 +23,6 @@ msgstr "正常"
 
 msgid "Unknown"
 msgstr "未知"
-
-msgid "critical"
-msgstr "危险"
-
-msgid "warning"
-msgstr "警告"
-
-msgid "attention"
-msgstr "注意"
 
 msgid "Back up configuration and important data immediately and prepare to replace or migrate the storage device."
 msgstr "请立即备份配置和重要数据，并准备更换或迁移存储设备。"
@@ -144,17 +135,8 @@ msgstr "UBI 卷 %s 已损坏"
 msgid "UBI bad block reserve is exhausted (%s bad block(s), 0 reserved)"
 msgstr "UBI 坏块储备已耗尽（坏块 %s 个，储备 0）"
 
-msgid "UBI bad block ratio %s%% (%s/%s), reached %s threshold %s%%"
-msgstr "UBI 坏块占比 %s%%（%s/%s），达到%s阈值 %s%%"
-
 msgid "UBI %s bad block count increased: %s -> %s"
 msgstr "UBI %s 坏块数量增加：%s -> %s"
-
-msgid "Max erase count %s is %s%% of estimated %s P/E cycles"
-msgstr "最大擦除计数 %s 约为预计 P/E 次数 %s 的 %s%%"
-
-msgid "Max erase count %s is %s%% of estimated %s P/E cycles, reached %s threshold %s%%"
-msgstr "最大擦除计数 %s 约为预计 P/E 次数 %s 的 %s%%，达到%s阈值 %s%%"
 
 msgid "MTD %s (mtd%s) bad block count increased: %s -> %s"
 msgstr "MTD %s (mtd%s) 坏块数量增加：%s -> %s"
@@ -165,17 +147,8 @@ msgstr "MTD %s (mtd%s) 不可纠正 ECC 错误增加：%s -> %s"
 msgid "MTD %s (mtd%s) reported %s uncorrectable ECC error(s)"
 msgstr "MTD %s (mtd%s) 出现 %s 次不可纠正 ECC 错误"
 
-msgid "MTD bad block ratio %s%% (%s/%s), reached %s threshold %s%%"
-msgstr "MTD 坏块占比 %s%%（%s/%s），达到%s阈值 %s%%"
-
 msgid "SMART overall health check failed"
 msgstr "SMART 整体健康检查未通过"
-
-msgid "SMART used life %s%%%s"
-msgstr "SMART 已用寿命百分比 %s%%%s"
-
-msgid "SMART used life %s%%%s, reached %s threshold %s%%"
-msgstr "SMART 已用寿命百分比 %s%%%s，达到%s阈值 %s%%"
 
 msgid "NVMe Critical Warning: %s"
 msgstr "NVMe Critical Warning：%s"
@@ -198,35 +171,14 @@ msgstr "SMART UDMA CRC 错误 %s 次（检查 SATA 线缆/接口）"
 msgid "SMART sector errors increased: %s"
 msgstr "SMART 异常扇区增加：%s"
 
-msgid "No eMMC, NAND, NOR or SMART disk devices detected."
-msgstr "未检测到 eMMC、NAND、NOR 或 SMART 磁盘设备。"
-
-msgid "All storage devices are healthy. Keep regular backups."
-msgstr "所有存储设备状态正常，建议保持定期备份。"
-
-msgid "Detected %s alert(s), highest level: %s."
-msgstr "检测到 %s 条告警（最高等级：%s）。"
-
 msgid "Backend returned invalid JSON."
 msgstr "后端返回的数据不是有效 JSON。"
 
-msgid "Failed to execute /usr/libexec/flash-monitor: %s"
-msgstr "无法执行 /usr/libexec/flash-monitor：%s"
-
-msgid "Flash Health"
-msgstr "闪存健康"
-
-msgid "eMMC / NAND / NVMe / SATA health monitoring and alerts"
-msgstr "eMMC / NAND / NVMe / SATA 健康监控与主动告警"
-
-msgid "Refresh"
-msgstr "刷新"
+msgid "Failed to execute /usr/libexec/storage-health: %s"
+msgstr "无法执行 /usr/libexec/storage-health：%s"
 
 msgid "Check Alerts Now"
 msgstr "立即检查告警"
-
-msgid "Alert Settings"
-msgstr "告警设置"
 
 msgid "No Storage Devices Detected"
 msgstr "未检测到存储设备"
@@ -234,10 +186,10 @@ msgstr "未检测到存储设备"
 msgid "No eMMC, MTD/UBI NAND, SPI NOR, or NVMe/SATA SMART disk devices were found on this system."
 msgstr "当前系统未发现 eMMC、MTD/UBI NAND、SPI NOR 或 NVMe/SATA SMART 磁盘设备。"
 
-msgid "Unable to Display Flash Health"
+msgid "Unable to Display Storage Health"
 msgstr "无法显示存储健康信息"
 
-msgid "Failed to read flash health information."
+msgid "Failed to read storage health information."
 msgstr "读取存储健康信息失败。"
 
 msgid "Overall Status"
@@ -255,80 +207,26 @@ msgstr "最近告警"
 msgid "Current Alerts"
 msgstr "当前告警"
 
-msgid "Notice"
-msgstr "提示"
-
 msgid "Storage"
 msgstr "存储"
 
 msgid "Unknown Device"
 msgstr "未知设备"
 
-msgid "Device Alerts"
-msgstr "设备告警"
-
-msgid "Raw Data"
-msgstr "原始数据"
-
-msgid "Brand"
-msgstr "品牌"
-
-msgid "Model: %s / MID: %s"
-msgstr "型号：%s / MID：%s"
-
-msgid "MMC Standard"
-msgstr "MMC 标准"
-
 msgid "EXT_CSD rev %s"
 msgstr "EXT_CSD rev %s"
-
-msgid "Capacity"
-msgstr "容量"
 
 msgid "Space usage: %s / %s"
 msgstr "空间使用：%s / %s"
 
-msgid "Device"
-msgstr "设备"
-
-msgid "Whole eMMC device"
-msgstr "整盘 eMMC 设备"
-
-msgid "Life Time Estimate"
-msgstr "寿命估算"
-
 msgid "Pre EOL Status"
 msgstr "Pre EOL 状态"
-
-msgid "P/E cycles not configured"
-msgstr "未配置 P/E 次数"
-
-msgid "About %s used"
-msgstr "约已用 %s"
-
-msgid "Corrected bits: %s / ECC strength: %s"
-msgstr "已纠正位：%s / ECC 强度：%s"
-
-msgid "mtd%s \"%s\"%s"
-msgstr "mtd%s \"%s\"%s"
-
-msgid "Type"
-msgstr "类型"
 
 msgid "Erase block: %s / Available PEB: %s / Good PEB: %s"
 msgstr "擦除块：%s / 可用 PEB：%s / 良好 PEB：%s"
 
 msgid "Bad Blocks"
 msgstr "坏块"
-
-msgid "%s"
-msgstr "%s"
-
-msgid "Ratio %s / Bad block reserve: %s"
-msgstr "占比 %s / 坏块储备：%s"
-
-msgid "Max Erase Count"
-msgstr "最大擦除计数"
 
 msgid "Uncorrectable ECC Errors"
 msgstr "不可纠正 ECC 错误"
@@ -338,27 +236,6 @@ msgstr "只读模式"
 
 msgid "Yes"
 msgstr "是"
-
-msgid "No"
-msgstr "否"
-
-msgid "UBI volumes: %s"
-msgstr "UBI 卷：%s"
-
-msgid "Bad Block Reserve Usage"
-msgstr "坏块储备消耗"
-
-msgid "Bad %s / Reserve %s"
-msgstr "坏块 %s / 储备 %s"
-
-msgid "Used %s"
-msgstr "已消耗 %s"
-
-msgid "Wear Estimate"
-msgstr "磨损估算"
-
-msgid "NAND / UBI Health Metrics"
-msgstr "NAND / UBI 健康指标"
 
 msgid "Data: %s / Reserved LEBs: %s"
 msgstr "数据：%s / 占用 LEB：%s"
@@ -372,20 +249,11 @@ msgstr "UBI 卷"
 msgid "Model: %s"
 msgstr "型号：%s"
 
-msgid " / Serial: %s"
-msgstr " / 序列号：%s"
-
-msgid " / Firmware: %s"
-msgstr " / 固件：%s"
-
 msgid "Usable: %s"
 msgstr "可用：%s"
 
 msgid "SMART Status"
 msgstr "SMART 状态"
-
-msgid "Skipped with -n standby"
-msgstr "使用 -n standby 跳过读取"
 
 msgid "Temperature"
 msgstr "温度"
@@ -393,23 +261,8 @@ msgstr "温度"
 msgid "%s °C"
 msgstr "%s °C"
 
-msgid "Power-on Time"
-msgstr "通电时间"
-
 msgid "%s hours"
 msgstr "%s 小时"
-
-msgid "Data Written"
-msgstr "写入量"
-
-msgid "NVMe Used Life"
-msgstr "NVMe 已用寿命"
-
-msgid "Vendor Wear Attribute (%s)"
-msgstr "厂商寿命属性（%s）"
-
-msgid "Used %s / Remaining %s"
-msgstr "已用 %s / 剩余 %s"
 
 msgid "%s%% (threshold %s%%)"
 msgstr "%s%%（阈值 %s%%）"
@@ -426,62 +279,14 @@ msgstr "可用备用块：%s"
 msgid "Unsafe Shutdowns: %s"
 msgstr "异常关机：%s"
 
-msgid "Reallocated Sectors: %s"
-msgstr "重映射扇区：%s"
-
-msgid "Pending Sectors: %s"
-msgstr "待映射扇区：%s"
-
-msgid "Uncorrectable Sectors: %s"
-msgstr "不可纠正扇区：%s"
-
-msgid "Reported Errors: %s"
-msgstr "报告错误：%s"
-
-msgid "UDMA CRC Errors: %s"
-msgstr "UDMA CRC 错误：%s"
-
-msgid "SMART Details"
-msgstr "SMART 明细"
-
 msgid "%s / %s partition(s)"
 msgstr "%s / %s 个分区"
 
 msgid "Total erase blocks: %s"
 msgstr "擦除块总数：%s"
 
-msgid "Ratio %s"
-msgstr "占比 %s"
-
-msgid "Corrected Bits"
-msgstr "已纠正位"
-
-msgid "Not supported"
-msgstr "不支持"
-
-msgid "No erase counter provided by MTD"
-msgstr "MTD 未提供擦除计数"
-
-msgid "Bad Block Ratio"
-msgstr "坏块占比"
-
-msgid "%s / %s"
-msgstr "%s / %s"
-
-msgid "MTD Partitions"
-msgstr "MTD 分区明细"
-
-msgid "Index"
-msgstr "编号"
-
-msgid "Name"
-msgstr "名称"
-
-msgid "ECC Failures"
-msgstr "ECC 失败"
-
-msgid "Flash Health Alert Settings"
-msgstr "闪存健康告警设置"
+msgid "Storage Health Alert Settings"
+msgstr "存储健康告警设置"
 
 msgid "Configure background polling and active alerts. Reading sysfs/MTD/UBI/SMART does not write to flash; alert state is kept in tmpfs (/tmp)."
 msgstr "配置后台周期检查与主动告警。读取 sysfs/MTD/UBI/SMART 不产生闪存写入，告警状态保存在内存文件系统 /tmp 中。"
@@ -552,8 +357,206 @@ msgstr "恢复正常时通知"
 msgid "Send one recovery notification when alerts return to normal."
 msgstr "从警告/危险恢复为正常时发送一次恢复通知。"
 
-msgid "Status"
-msgstr "状态"
+msgid "Updated %s"
+msgstr "更新于 %s"
 
-msgid "Settings"
-msgstr "告警设置"
+msgid "Checking..."
+msgstr "正在检查..."
+
+msgid "Critical Warning"
+msgstr "关键警告"
+
+msgid "Media Errors"
+msgstr "媒体错误"
+
+msgid "Available Spare"
+msgstr "可用备用块"
+
+msgid "UDMA CRC Errors"
+msgstr "UDMA CRC 错误"
+
+msgid "Overview"
+msgstr "概览"
+
+msgid "Devices"
+msgstr "设备"
+
+msgid "MID: %s"
+msgstr "MID：%s"
+
+msgid "Serial: %s"
+msgstr "序列号：%s"
+
+msgid "Firmware: %s"
+msgstr "固件：%s"
+
+msgid "Sector Errors"
+msgstr "扇区错误"
+
+msgid "Partitions"
+msgstr "分区"
+
+msgid "Life Time A"
+msgstr "寿命 A"
+
+msgid "Life Time B"
+msgstr "寿命 B"
+
+msgid "Capacity: %s"
+msgstr "容量：%s"
+
+msgid "MMC Standard: %s"
+msgstr "MMC 标准：%s"
+
+msgid "Max Erase Count: %s"
+msgstr "最大擦除计数：%s"
+
+msgid "Power-on Time: %s"
+msgstr "通电时间：%s"
+
+msgid "Data Written: %s"
+msgstr "写入量：%s"
+
+msgid "Bad Block Reserve"
+msgstr "坏块储备"
+
+msgid "Raw: Life Time A %s / Life Time B %s / Pre EOL %s"
+msgstr "原始值：Life Time A %s / Life Time B %s / Pre EOL %s"
+
+msgid "Raw: Bad PEB %s / Reserved for bad %s / Ratio %s"
+msgstr "原始值：坏 PEB %s / 坏块储备 %s / 占比 %s"
+
+msgid "Reallocated: %s / Pending: %s / Uncorrectable: %s / Reported: %s / CRC: %s"
+msgstr "重映射：%s / 待处理：%s / 不可纠正：%s / 已上报：%s / CRC：%s"
+
+msgid "Life Used Estimate"
+msgstr "寿命燃尽估算"
+
+msgid "Raw data"
+msgstr "原始数据"
+
+msgid "Raw source: %s"
+msgstr "原始来源：%s"
+
+msgid "Volumes"
+msgstr "卷"
+
+msgid "Partitions: %s"
+msgstr "分区：%s"
+
+msgid "Device: %s"
+msgstr "设备：%s"
+
+msgid "Brand: %s"
+msgstr "品牌：%s"
+
+msgid "MTD: bad blocks %s / ECC failures %s / Corrected bits %s / ECC strength %s / Bitflip threshold %s"
+msgstr "MTD：坏块 %s / ECC 错误 %s / 已纠正位 %s / ECC 强度 %s / 位翻转阈值 %s"
+
+msgid "Protocol: %s"
+msgstr "协议：%s"
+
+msgid "Model Family: %s"
+msgstr "型号系列：%s"
+
+msgid "SMART Status: %s"
+msgstr "SMART 状态：%s"
+
+msgid "Type: %s"
+msgstr "类型：%s"
+
+msgid "Bad blocks: %s / ECC failures: %s / Corrected bits: %s"
+msgstr "坏块：%s / ECC 错误：%s / 已纠正位：%s"
+
+msgid "eMMC Life Time A and Life Time B are unavailable; the burn estimate cannot be calculated."
+msgstr "无法读取 Life Time A/B，无法计算寿命燃尽估算。"
+
+msgid "eMMC life is the larger of Life Time A and Life Time B (the worse die). Current: Life Time A %s, Life Time B %s."
+msgstr "eMMC 寿命燃尽估算取 Life Time A 与 Life Time B 中较大的值（更差的一侧）。当前：Life Time A %s，Life Time B %s。"
+
+msgid "NAND/UBI life is max erase count divided by the configured NAND P/E cycles. Current: max_ec %s → %s."
+msgstr "NAND/UBI 寿命燃尽估算为最大擦除次数除以配置的 NAND P/E 次数。当前：max_ec %s → %s。"
+
+msgid "NAND/UBI life uses max erase count divided by rated NAND P/E cycles. P/E cycles are not configured in Settings; current max_ec is %s."
+msgstr "NAND/UBI 寿命燃尽估算使用最大擦除次数除以额定 NAND P/E 次数。设置中尚未配置 P/E 次数；当前 max_ec 为 %s。"
+
+msgid "NAND/UBI life uses max erase count divided by rated NAND P/E cycles. P/E cycles are not configured in Settings."
+msgstr "NAND/UBI 寿命燃尽估算使用最大擦除次数除以额定 NAND P/E 次数。设置中尚未配置 P/E 次数。"
+
+msgid "Disk life is the wear percentage reported by the disk firmware. Current source: %s → %s."
+msgstr "磁盘寿命燃尽估算使用磁盘固件上报的磨损百分比。当前来源：%s → %s。"
+
+msgid "No firmware wear attribute was recognized (common for HDDs); SMART status and error counters are still monitored."
+msgstr "未识别到固件磨损属性（HDD 常见）；仍会持续监控 SMART 状态和错误计数。"
+
+msgid "MTD/NOR does not expose a wear counter, so no burn percentage can be calculated; bad blocks and ECC errors are monitored instead."
+msgstr "MTD/NOR 不提供磨损计数，无法计算寿命燃尽百分比；改为监控坏块和 ECC 错误。"
+
+msgid "Usage warning threshold (%)"
+msgstr "使用率警告阈值（%）"
+
+msgid "Triggers a warning when eMMC, UBI volume, or SSD filesystem usage reaches this percentage."
+msgstr "当 eMMC、UBI 卷或 SSD 文件系统使用率达到此百分比时触发警告。"
+
+msgid "Usage critical threshold (%)"
+msgstr "使用率危险阈值（%）"
+
+msgid "Triggers a critical alert at this usage percentage; should be higher than the warning threshold. HDDs are not checked for usage."
+msgstr "使用率达到此百分比时触发危险告警；应高于警告阈值。HDD 不检查使用率。"
+
+msgid "Temperature warning threshold (°C)"
+msgstr "温度警告阈值（°C）"
+
+msgid "Triggers a warning when a SMART disk temperature reaches this value."
+msgstr "当 SMART 磁盘温度达到此值时触发警告。"
+
+msgid "Temperature critical threshold (°C)"
+msgstr "温度危险阈值（°C）"
+
+msgid "Triggers a critical alert at this temperature; should be higher than the warning threshold. eMMC/NAND do not expose a temperature sensor here."
+msgstr "温度达到此值时触发危险告警；应高于警告阈值。eMMC/NAND 此处没有温度传感器。"
+
+msgid "UBI bad block ratio %s (%s/%s), reached %s threshold %s%%"
+msgstr "UBI 坏块占比 %s（%s/%s），达到%s阈值 %s%%"
+
+msgid "Max erase count %s is %s of estimated %s P/E cycles"
+msgstr "最大擦除计数 %s：已用 %s（预计 %s P/E 次数）"
+
+msgid "Max erase count %s is %s of estimated %s P/E cycles, reached %s threshold %s%%"
+msgstr "最大擦除计数 %s：已用 %s（预计 %s P/E 次数），达到%s阈值 %s%%"
+
+msgid "MTD bad block ratio %s (%s/%s), reached %s threshold %s%%"
+msgstr "MTD 坏块占比 %s（%s/%s），达到%s阈值 %s%%"
+
+msgid "SMART used life %s%s"
+msgstr "SMART 已用寿命百分比 %s%s"
+
+msgid "SMART used life %s%s, reached %s threshold %s%%"
+msgstr "SMART 已用寿命百分比 %s%s，达到%s阈值 %s%%"
+
+msgid "eMMC usage %s reached %s threshold %s%%"
+msgstr "eMMC 使用率 %s，达到%s阈值 %s%%"
+
+msgid "UBI volume %s usage %s reached %s threshold %s%%"
+msgstr "UBI 卷 %s 使用率 %s，达到%s阈值 %s%%"
+
+msgid "Disk usage %s reached %s threshold %s%%"
+msgstr "磁盘使用率 %s，达到%s阈值 %s%%"
+
+msgid "SMART temperature %s°C reached %s threshold %s°C"
+msgstr "SMART 温度 %s°C，达到%s阈值 %s°C"
+
+msgid "Usage: %s"
+msgstr "使用率：%s"
+
+msgid "Used: %s"
+msgstr "已用：%s"
+
+msgid "Usage"
+msgstr "使用率"
+
+msgid "Read-only"
+msgstr "只读"
+
+msgid "mtd%s \"%s\"%s"
+msgstr "mtd%s \"%s\"%s"

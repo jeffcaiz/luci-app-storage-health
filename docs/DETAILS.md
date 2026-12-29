@@ -1,6 +1,6 @@
-# Flash Monitor — Technical Details
+# Storage Health — Technical Details
 
-Detailed reference for `luci-app-flash-monitor`. For user-facing installation, see the [README](../README.md).
+Detailed reference for `luci-app-storage-health`. For user-facing installation, see the [README](../README.md).
 
 ## Directory layout
 
@@ -8,16 +8,16 @@ The package layout follows the official LuCI application convention (`applicatio
 
 ```
 Makefile
-htdocs/luci-static/resources/view/flash-monitor/   # LuCI JS views
-po/templates/flash-monitor.pot                     # translation template
-po/zh_Hans/flash-monitor.po                        # Simplified Chinese catalog
-root/etc/config/flash-monitor                      # default UCI config
-root/etc/init.d/flash-monitor                      # procd service
-root/etc/uci-defaults/90_luci-app-flash-monitor    # first-install setup
-root/usr/libexec/flash-monitor                     # CLI/daemon wrapper
-root/usr/share/ucode/flash-monitor/flash-monitor.uc # collector/alerts implementation
-root/usr/share/luci/menu.d/luci-app-flash-monitor.json
-root/usr/share/rpcd/acl.d/luci-app-flash-monitor.json
+htdocs/luci-static/resources/view/storage-health/   # LuCI JS views
+po/templates/storage-health.pot                     # translation template
+po/zh_Hans/storage-health.po                        # Simplified Chinese catalog
+root/etc/config/storage-health                      # default UCI config
+root/etc/init.d/storage-health                      # procd service
+root/etc/uci-defaults/90_luci-app-storage-health    # first-install setup
+root/usr/libexec/storage-health                     # CLI/daemon wrapper
+root/usr/share/ucode/storage-health/storage-health.uc # collector/alerts implementation
+root/usr/share/luci/menu.d/luci-app-storage-health.json
+root/usr/share/rpcd/acl.d/luci-app-storage-health.json
 tests/                                             # integration tests
 tests/fixtures/                                    # mocked sysfs/SMART fixtures
 docs/DETAILS.md                                    # technical reference
@@ -25,6 +25,34 @@ README.md
 ```
 
 The implementation file lives under `/usr/share/ucode/<app>/`, matching `luci-app-wifihistory`, while the executable entry point uses `/usr/libexec/<name>`, matching other official LuCI helpers.
+
+## Storage types and monitoring coverage
+
+The collector is storage-agnostic: onboard flash and traditional disks can appear together, each supported medium gets its own device card, and no extra package is required except optional SMART support.
+
+| Storage type / combination | Card grouping | Data source / dependency | Key metrics | Alerts | Life Used Estimate |
+| --- | --- | --- | --- | --- | --- |
+| eMMC | One card per whole `/dev/mmcblkN` | sysfs; optional `mmc-utils` / debugfs | Life Time A/B, Pre EOL, filesystem usage, capacity, MMC version | Life thresholds, Pre EOL warning/critical, usage thresholds | Larger known Life Time A/B value (the worse die) |
+| NAND managed by UBI | One card per UBI device (e.g. `ubi0`) | `/sys/class/ubi`, attached MTD; built-in | Bad PEBs, bad-block reserve, `max_ec`, ECC errors, volumes | Reserve exhausted, read-only mode, corrupted volume, bad-block ratio/growth, wear (when `nand_pe_cycles` set), ECC errors/growth, volume usage | `max_ec` divided by configured `nand_pe_cycles`; unavailable if P/E cycles are not configured |
+| Raw NAND through MTD | NAND partitions not attached to UBI aggregate into one `NAND (MTD)` card | `/sys/class/mtd`; built-in | Bad blocks/ratio, uncorrectable ECC, partitions | Bad-block ratio/growth, ECC failure/growth | Not available (MTD exposes no wear counter) |
+| SPI NOR | NOR partitions aggregate into one `SPI NOR` card | `/sys/class/mtd`; built-in | Bad blocks/ratio, uncorrectable ECC, partitions | Bad-block ratio/growth, ECC failure/growth | Not available (NOR exposes no wear counter) |
+| NVMe SSD | One card per whole NVMe disk | `smartctl -j`; `smartmontools` optional | SMART status, `percentage_used`, temperature, media errors, spare/critical warning, filesystem usage | SMART failed, wear thresholds, Critical Warning, available spare, media errors/growth, temperature, usage thresholds | `percentage_used` |
+| SATA / SCSI / SAS SSD | One card per whole `/dev/sd*` SSD | `smartctl -j`; `smartmontools` optional; USB-SATA retries `-d sat` | SMART status, temperature, vendor wear attribute, sector errors, CRC, filesystem usage | SMART failed, wear thresholds, sector errors/growth, CRC, temperature, usage thresholds | Recognized firmware wear attribute (e.g. `SSD_Life_Left`, `Media_Wearout`) |
+| SATA / SCSI / SAS HDD | One card per whole `/dev/sd*` rotational disk | `smartctl -j`; `smartmontools` optional | SMART status, temperature, sector errors, CRC | SMART failed, sector errors/growth, CRC, temperature | Usually unavailable unless firmware exposes a wear attribute |
+| USB SSD / HDD | One card per whole USB `/dev/sd*` disk | `smartctl -j`; SAT bridge retried with `-d sat`; USB-NVMe depends on bridge driver | Same as the disk protocol | Same as the disk protocol | Same as the disk firmware |
+
+Common combinations:
+
+- **Router with eMMC only** — one eMMC card (Life Time A/B, Pre EOL).
+- **Router with eMMC + SPI NOR** — eMMC card plus one aggregated `SPI NOR` card for bootloader/ART partitions.
+- **Router with NAND + UBI** — `ubi0` card for UBI volumes (`rootfs_data`) plus MTD sibling partitions attached to UBI; non-UBI NAND partitions aggregate into `NAND (MTD)`.
+- **Raw NAND without UBI** — one aggregated `NAND (MTD)` card; no UBI wear counters, so Life Used Estimate is unavailable.
+- **Onboard flash + NVMe/SATA/SCSI/SAS disks** — onboard flash cards and one card per whole disk; partitions on disks are ignored.
+- **USB storage** — whole disk cards appear when the bridge exposes SMART; USB flash drives commonly do not. USB-SATA bridges are retried with `-d sat`; USB-NVMe support depends on `smartctl`.
+- **No `smartctl` installed** — flash cards still work; the page shows a hint when NVMe/SATA-class disks are detected, and disk cards appear automatically once `smartmontools` is installed.
+- **Standby disks** — skipped with `smartctl -n standby` so polling does not spin them up.
+
+All polling is read-only. Alert state is kept in `/tmp`; no flash writes are performed during monitoring.
 
 ## Data sources and health evaluation
 
@@ -35,6 +63,7 @@ The implementation file lives under `/usr/share/ucode/<app>/`, matching `luci-ap
 - Data source priority: `/sys/class/block/mmcblk*` sysfs first; optional `mmc-utils` (`/sbin/mmc extcsd read`); debugfs `ext_csd` fallback.
 - `Life Time A/B` levels: percentage `>= warn_percent` triggers warning, `>= crit_percent` or `0x0b` (beyond design life) triggers critical, `>= 55%` shows attention.
 - Pre EOL `0x02` triggers warning; `0x03` triggers critical.
+- Mounted filesystem usage (`used / usable`) reaches `usage_warn_percent` / `usage_crit_percent`: warning/critical (`emmc_usage`).
 - Some vendors define internal life regions differently; treat values as health references and keep backups.
 
 ### NAND (MTD / UBI)
@@ -46,6 +75,7 @@ The implementation file lives under `/usr/share/ucode/<app>/`, matching `luci-ap
   - UBI read-only mode, corrupted volume, or bad blocks with zero reserve: critical.
   - Bad block ratio reaches `nand_bad_ratio_warn` / `nand_bad_ratio_crit`; bad block count grows relative to baseline: warning/critical.
   - `max_ec` wear percentage reaches `warn_percent` / `crit_percent` (requires `nand_pe_cycles`).
+  - UBI volume usage (`data_bytes / (usable_eb_size * reserved_ebs)`) reaches `usage_warn_percent` / `usage_crit_percent`: warning/critical (`ubi_vol_usage`).
   - MTD `ecc_failures > 0` or growth relative to baseline: warning.
 - NAND wear percentage requires datasheet P/E cycles in `nand_pe_cycles`. `0` disables the conversion and only displays `max_ec`.
 
@@ -53,35 +83,46 @@ The implementation file lives under `/usr/share/ucode/<app>/`, matching `luci-ap
 
 - Shows type, capacity, partitions, bad blocks, and ECC errors. NOR flash has no wear counters.
 
-### NVMe / SATA SSD/HDD (optional SMART)
+### NVMe / SATA / SCSI / SAS SSD/HDD (optional SMART)
 
 - Enabled automatically when `/usr/sbin/smartctl` (package `smartmontools`) is present.
 - Without `smartmontools`, no error is shown; the status page displays a hint when eligible disks are detected.
 - Standby disks are skipped with `smartctl -n standby` to avoid spin-up; USB-SATA retries with `-d sat`; USB-NVMe support depends on smartctl bridge drivers.
 - NVMe fields: `percentage_used`, `critical_warning`, `media_errors`, available spare, temperature, data written, power-on time, unsafe shutdowns.
 - SATA fields: `smart_status`, reallocated/pending/uncorrectable/reported sectors, UDMA CRC errors, temperature, power-on time, total written, and recognized vendor wear attributes (`SSD_Life_Left`, `Media_Wearout`, etc.).
+- SCSI/SAS disks are reported through the same `/dev/sd*` path and labeled `SCSI/SAS SSD` or `SCSI/SAS HDD` when `smartctl` reports the SCSI protocol.
 - Alerts:
   - `smart_status.passed=false`: critical.
   - `percentage_used` / vendor wear attribute reaches `warn_percent` / `crit_percent`.
   - NVMe `critical_warning` non-zero (reliability degraded or read-only modes are critical), `media_errors` or growth, available spare below threshold.
   - SATA sector error counters non-zero or growing; UDMA CRC errors are attention.
+  - Disk temperature reaches `temp_warn_c` / `temp_crit_c`: warning/critical (`smart_temp`).
+  - NVMe/SATA/SCSI SSDs with mounted filesystems: usage reaches `usage_warn_percent` / `usage_crit_percent` (`smart_usage`); HDD usage is not checked.
 
 Attention is shown in the UI only; warning and critical trigger external notifications.
 
+## Status semantics
+
+- The `Normal` badge on a device card means every supported check for that device type is within thresholds. It is not derived from the Life Used Estimate bar alone; the bar is a separate wear summary.
+- Metric rows shown on a card are the monitored indicators for that device type; there is no separate hover list. A problematic metric row is marked directly with a colored `!` next to its value (blue attention, amber warning, red critical).
+- The `Overall Status` badge in Overview uses the highest severity across all devices; any device alert raises the overall status.
+- The status view uses LuCI's native `poll` module for automatic refresh and the header refresh/pause indicator; the toolbar keeps only `Check Alerts Now`.
+- Known coverage gaps: eMMC/NAND temperature is not collected; MTD/NOR filesystem usage is not checked; HDD usage is not checked and wear is unavailable unless firmware reports it; SMART disks are only checked when `smartmontools` is installed.
+
 ## Alerting
 
-- `/etc/init.d/flash-monitor` starts a procd instance running `/usr/libexec/flash-monitor daemon`.
+- `/etc/init.d/storage-health` starts a procd instance running `/usr/libexec/storage-health daemon`.
 - The daemon runs a check every `interval` seconds, calling the same collector as the status page.
 - Channels:
-  - syslog via `logger -t flash-monitor` (`daemon.warn` / `daemon.err` / `daemon.notice`)
+  - syslog via `logger -t storage-health` (`daemon.warn` / `daemon.err` / `daemon.notice`)
   - Webhook: JSON POST using `curl`, BusyBox `wget`, or `uclient-fetch`
   - Notification script: absolute path executed with arguments `level message json_file`
-- Alert state lives in `/tmp/flash-monitor/state.json`; no flash writes are made.
+- Alert state lives in `/tmp/storage-health/state.json`; no flash writes are made.
 - Deduplication uses an alert signature (level + device + code). Active alerts repeat every `repeat_interval` seconds.
 - Delivery failures set `needs_retry` and are retried on the next check.
 - When all alerts clear, a single `recovery` notification is sent if `notify_recovery` is enabled.
 
-## Configuration (`/etc/config/flash-monitor`)
+## Configuration (`/etc/config/storage-health`)
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -89,6 +130,10 @@ Attention is shown in the UI only; warning and critical trigger external notific
 | `interval` | `3600` | Check interval in seconds |
 | `warn_percent` | `75` | Warning threshold for eMMC Life Time / NAND wear percentage |
 | `crit_percent` | `95` | Critical threshold for eMMC Life Time / NAND wear percentage |
+| `usage_warn_percent` | `85` | Warning threshold for eMMC / UBI volume / SSD filesystem usage |
+| `usage_crit_percent` | `95` | Critical threshold for eMMC / UBI volume / SSD filesystem usage |
+| `temp_warn_c` | `60` | Warning threshold (°C) for SMART disk temperature |
+| `temp_crit_c` | `75` | Critical threshold (°C) for SMART disk temperature |
 | `nand_pe_cycles` | `0` | NAND rated P/E cycles; `0` disables wear percentage conversion |
 | `nand_bad_ratio_warn` | `2` | NAND/UBI bad block ratio warning threshold (%) |
 | `nand_bad_ratio_crit` | `5` | NAND/UBI bad block ratio critical threshold (%) |
@@ -103,7 +148,7 @@ Alert payload example:
 
 ```json
 {
-  "title": "Flash Monitor",
+  "title": "Storage Health",
   "hostname": "OpenWrt",
   "timestamp": 1798441546,
   "time": "2026-12-28 15:05:46",
@@ -130,14 +175,14 @@ Alert payload example:
 Configure `notify_script` as an absolute executable path:
 
 ```sh
-/path/to/script "warning" "Alert message" "/tmp/flash-monitor/webhook.json"
+/path/to/script "warning" "Alert message" "/tmp/storage-health/webhook.json"
 ```
 
 ## Internationalization
 
 - UI source strings are English and wrapped with `_()`.
-- Simplified Chinese translations live in `po/zh_Hans/flash-monitor.po` and are built into `luci-i18n-flash-monitor-zh-cn`.
-- The translation template is `po/templates/flash-monitor.pot`.
+- Simplified Chinese translations live in `po/zh_Hans/storage-health.po` and are built into `luci-i18n-storage-health-zh-cn`.
+- The translation template is `po/templates/storage-health.pot`.
 
 ## Build
 
@@ -152,15 +197,15 @@ In the matching OpenWrt SDK:
 
 ```sh
 ./scripts/feeds update base luci
-mkdir -p feeds/luci/applications/luci-app-flash-monitor
-cp -a /path/to/luci-app-flash-monitor/{Makefile,htdocs,root,po} feeds/luci/applications/luci-app-flash-monitor/
-sed -i '/^include \.\.\/\.\.\/luci\.mk/i PKG_VERSION:=0.1.0\nPKG_RELEASE:=1\nPKG_PO_VERSION:=0.1.0-r1' feeds/luci/applications/luci-app-flash-monitor/Makefile
+mkdir -p feeds/luci/applications/luci-app-storage-health
+cp -a /path/to/luci-app-storage-health/{Makefile,htdocs,root,po} feeds/luci/applications/luci-app-storage-health/
+sed -i '/^include \.\.\/\.\.\/luci\.mk/i PKG_VERSION:=0.1.0\nPKG_RELEASE:=1\nPKG_PO_VERSION:=0.1.0-r1' feeds/luci/applications/luci-app-storage-health/Makefile
 ./scripts/feeds update -i
-./scripts/feeds install luci-app-flash-monitor
-printf 'CONFIG_PACKAGE_luci-app-flash-monitor=m\nCONFIG_PACKAGE_luci-i18n-flash-monitor-zh-cn=m\n' >> .config
+./scripts/feeds install luci-app-storage-health
+printf 'CONFIG_PACKAGE_luci-app-storage-health=m\nCONFIG_PACKAGE_luci-i18n-storage-health-zh-cn=m\n' >> .config
 make defconfig
-make package/luci-app-flash-monitor/compile V=s
-find bin/packages -name 'luci-app-flash-monitor*' -o -name 'luci-i18n-flash-monitor*'
+make package/luci-app-storage-health/compile V=s
+find bin/packages -name 'luci-app-storage-health*' -o -name 'luci-i18n-storage-health*'
 ```
 
 ### Local tests
@@ -193,4 +238,4 @@ The closure contains `luci-base` (~0.7–0.8 MiB), `libc` (~0.5 MiB), `ucode`/`l
 - NVMe/SATA support comes from the OpenWrt kernel (x86/64 and armsr enable NVMe and SATA AHCI; rockchip and similar targets enable NVMe); SMART access over USB depends on the enclosure bridge chip.
 - SATA SSD vendor wear attributes are not standardized; when none is recognized, evaluation relies only on SMART status and error counters.
 - `mmc-utils` is optional: on OpenWrt 24.10/25.12, eMMC life time is available from sysfs without it.
-- Polling only reads kernel sysfs/UBI/MTD interfaces and never erases or writes flash; alert state lives in `/tmp/flash-monitor`.
+- Polling only reads kernel sysfs/UBI/MTD interfaces and never erases or writes flash; alert state lives in `/tmp/storage-health`.

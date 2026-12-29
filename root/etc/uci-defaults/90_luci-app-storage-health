@@ -1,0 +1,26 @@
+#!/bin/sh
+
+[ -n "$IPKG_INSTROOT" ] && exit 0
+
+# One-time migration from the former flash-monitor config name.
+if [ -f /etc/config/flash-monitor ] && [ "$(uci -q get storage-health.main.migrated_from_flash_monitor)" != "1" ]; then
+	for opt in enabled interval warn_percent crit_percent usage_warn_percent usage_crit_percent temp_warn_c temp_crit_c nand_pe_cycles nand_bad_ratio_warn nand_bad_ratio_crit repeat_interval webhook_url notify_script notify_recovery; do
+		val="$(uci -q get flash-monitor.main.$opt)" || continue
+		uci -q set storage-health.main.$opt="$val"
+	done
+	uci -q set storage-health.main.migrated_from_flash_monitor='1'
+	uci -q commit storage-health
+	if [ -x /etc/init.d/flash-monitor ]; then
+		/etc/init.d/flash-monitor stop 2>/dev/null || true
+		/etc/init.d/flash-monitor disable 2>/dev/null || true
+	fi
+fi
+
+if [ "$(uci -q get storage-health.main.initialized)" != "1" ]; then
+	/etc/init.d/storage-health enable 2>/dev/null || true
+	uci -q set storage-health.main.initialized='1'
+	uci -q commit storage-health
+	/etc/init.d/storage-health start 2>/dev/null || true
+fi
+
+exit 0

@@ -22,7 +22,7 @@ case "$OPENWRT_VERSION" in
 esac
 
 tmp="$(mktemp -d)"
-name="flash-monitor-test-$$"
+name="storage-health-test-$$"
 cleanup() {
 	docker rm -f "$name" >/dev/null 2>&1 || true
 	rm -rf "$tmp"
@@ -68,8 +68,8 @@ install_deps() {
 install_deps || install_deps || install_deps
 run sh -c '[ ! -f /etc/uci-defaults/30_luci-theme-bootstrap ] || sh /etc/uci-defaults/30_luci-theme-bootstrap'
 
-app_pkg="${APP_PKG:-$(ls dist/luci-app-flash-monitor*."$pkg_ext" 2>/dev/null | head -n1)}"
-zh_pkg="${ZH_PKG:-$(ls dist/luci-i18n-flash-monitor-zh-cn*."$pkg_ext" 2>/dev/null | head -n1)}"
+app_pkg="${APP_PKG:-$(ls dist/luci-app-storage-health*."$pkg_ext" 2>/dev/null | head -n1)}"
+zh_pkg="${ZH_PKG:-$(ls dist/luci-i18n-storage-health-zh-cn*."$pkg_ext" 2>/dev/null | head -n1)}"
 if [ ! -f "$app_pkg" ]; then
 	echo "Package not found in dist/. Build it first or set APP_PKG." >&2
 	exit 1
@@ -82,9 +82,9 @@ else
 	pkg_add_local "/tmp/plugin.$pkg_ext"
 fi
 
-run sh -c 'test -x /usr/libexec/flash-monitor && test -f /usr/share/ucode/flash-monitor/flash-monitor.uc && test -f /etc/config/flash-monitor'
-run sh -c 'test -f /usr/share/luci/menu.d/luci-app-flash-monitor.json && test -f /usr/share/rpcd/acl.d/luci-app-flash-monitor.json'
-run sh -c 'test -f /www/luci-static/resources/view/flash-monitor/status.js && test -f /www/luci-static/resources/view/flash-monitor/settings.js'
+run sh -c 'test -x /usr/libexec/storage-health && test -f /usr/share/ucode/storage-health/storage-health.uc && test -f /etc/config/storage-health'
+run sh -c 'test -f /usr/share/luci/menu.d/luci-app-storage-health.json && test -f /usr/share/rpcd/acl.d/luci-app-storage-health.json'
+run sh -c 'test -f /www/luci-static/resources/view/storage-health/status.js && test -f /www/luci-static/resources/view/storage-health/settings.js'
 
 docker cp tests/fixtures/make_fixture.sh "$name:/tmp/make_fixture.sh"
 docker cp tests/fixtures/fake-smartctl "$name:/tmp/fake-smartctl"
@@ -98,10 +98,10 @@ python3 tests/test_helper.py "$name"
 TEST_PASSWORD="$(openssl rand -hex 16)"
 export TEST_PASSWORD
 printf '%s\n%s\n' "$TEST_PASSWORD" "$TEST_PASSWORD" | docker exec -i "$name" passwd root >/dev/null
-docker cp tests/fixtures/fixture-wrapper "$name:/usr/libexec/flash-monitor"
-run chmod 0755 /usr/libexec/flash-monitor
+docker cp tests/fixtures/fixture-wrapper "$name:/usr/libexec/storage-health"
+run chmod 0755 /usr/libexec/storage-health
 run sh /tmp/make_fixture.sh /tmp/fixture
-docker cp tests/fixtures/ui_config "$name:/etc/config/flash-monitor"
+docker cp tests/fixtures/ui_config "$name:/etc/config/storage-health"
 
 docker exec -d "$name" ubusd
 sleep 1
@@ -112,8 +112,8 @@ sleep 2
 
 if [ "${SKIP_UI:-0}" != "1" ]; then
 	NODE_PATH="${NODE_PATH:-/tmp/pw/node_modules}" node tests/e2e.cjs
-	run sh -c 'test -s /tmp/flash-monitor/state.json'
-	interval="$(run uci -q get flash-monitor.main.interval)"
+	run sh -c 'test -s /tmp/storage-health/state.json'
+	interval="$(run uci -q get storage-health.main.interval)"
 	[ "$interval" = "7200" ] || { echo "Expected interval 7200, got $interval" >&2; exit 1; }
 	if [ -n "$zh_pkg" ] && [ -f "$zh_pkg" ]; then
 		run uci set luci.languages.zh_cn='简体中文'

@@ -1,4 +1,4 @@
-config flash-monitor 'main'
+config storage-health 'main'
 	option enabled '1'
 	option interval '3600'
 	option warn_percent '70'

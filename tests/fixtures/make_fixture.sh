@@ -66,7 +66,7 @@ w /sys/class/ubi/ubi0/volumes_count '1'
 w /sys/class/ubi/ubi0_0/name 'rootfs_data'
 w /sys/class/ubi/ubi0_0/type 'dynamic'
 w /sys/class/ubi/ubi0_0/corrupted '0'
-w /sys/class/ubi/ubi0_0/data_bytes '120000000'
+w /sys/class/ubi/ubi0_0/data_bytes '40000000'
 w /sys/class/ubi/ubi0_0/usable_eb_size '126976'
 w /sys/class/ubi/ubi0_0/reserved_ebs '990'
 

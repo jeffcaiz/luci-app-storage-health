@@ -23,8 +23,8 @@ def dexec(script, *, check=True, input_text=None):
 
 def helper(action, *, check=True):
     proc = subprocess.run(
-        ["docker", "exec", "-e", f"FLASH_MONITOR_SYSROOT={FIXTURE}", CONTAINER,
-         "/usr/libexec/flash-monitor", action],
+        ["docker", "exec", "-e", f"STORAGE_HEALTH_SYSROOT={FIXTURE}", CONTAINER,
+         "/usr/libexec/storage-health", action],
         check=check,
         text=True,
         capture_output=True,
@@ -46,7 +46,7 @@ def shquote(value):
 
 
 def set_config(url="", script="/tmp/notify.sh"):
-    cfg = f"""config flash-monitor 'main'
+    cfg = f"""config storage-health 'main'
 	option enabled '1'
 	option interval '3600'
 	option warn_percent '70'
@@ -59,15 +59,15 @@ def set_config(url="", script="/tmp/notify.sh"):
 	option notify_script '{script}'
 	option notify_recovery '1'
 """
-    dexec("cat >/etc/config/flash-monitor", input_text=cfg)
+    dexec("cat >/etc/config/storage-health", input_text=cfg)
 
 
 def reset_state():
-    dexec("rm -rf /tmp/flash-monitor /tmp/notify.log /tmp/wget.log /tmp/webhook_payload.json")
+    dexec("rm -rf /tmp/storage-health /tmp/notify.log /tmp/wget.log /tmp/webhook_payload.json")
 
 
 def read_state():
-    out = dexec("cat /tmp/flash-monitor/state.json").stdout
+    out = dexec("cat /tmp/storage-health/state.json").stdout
     return json.loads(out)
 
 
@@ -187,6 +187,24 @@ chmod +x /tmp/notify.sh""")
     data = helper("status")
     assert "mtd_ecc_failure" in alert_codes(data), alert_codes(data)
 
+    # eMMC filesystem usage threshold
+    dexec("sh /tmp/make_fixture.sh /tmp/fixture")
+    dexec("mkdir -p /tmp/fixture/proc")
+    write_fixture("/proc/mounts", "/dev/mmcblk0p1 / ext4 rw 0 0")
+    write_fixture("/sys/class/block/mmcblk0/size", "10000")
+    data = helper("status")
+    assert "emmc_usage" in alert_codes(data), alert_codes(data)
+    emmc = device_by_id(data, "emmc:mmcblk0")
+    assert emmc["usage_percent"] is not None and emmc["usage_percent"] >= 85
+
+    # UBI volume usage threshold
+    dexec("sh /tmp/make_fixture.sh /tmp/fixture")
+    write_fixture("/sys/class/ubi/ubi0_0/data_bytes", "120000000")
+    data = helper("status")
+    assert "ubi_vol_usage" in alert_codes(data), alert_codes(data)
+    ubi = device_by_id(data, "ubi:ubi0")
+    assert ubi["volumes"][0]["usage_percent"] > 95
+
     # Reset fixture for webhook test
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
     set_config(url="http://example.test/hook", script="")
@@ -242,8 +260,8 @@ chmod +x /usr/bin/wget""")
     reset_state()
     proc = subprocess.run(
         ["docker", "exec", CONTAINER, "sh", "-c",
-         "FLASH_MONITOR_SYSROOT=/tmp/fixture /usr/libexec/flash-monitor daemon >/tmp/daemon.out 2>&1 & p=$!; "
-         "sleep 2; test -s /tmp/flash-monitor/state.json || exit 2; "
+         "STORAGE_HEALTH_SYSROOT=/tmp/fixture /usr/libexec/storage-health daemon >/tmp/daemon.out 2>&1 & p=$!; "
+         "sleep 2; test -s /tmp/storage-health/state.json || exit 2; "
          "kill -TERM $p; wait $p"],
         text=True, capture_output=True, timeout=15
     )
@@ -292,6 +310,15 @@ chmod +x /usr/bin/wget""")
     data = helper("check")
     assert data["notification"]["level"] == "warning"
     assert len(notify_lines()) >= 2
+
+    # SMART temperature threshold
+    dexec("cp /tmp/smart_nvme.json /tmp/smart_nvme.orig.json")
+    dexec("sed -i 's/\"current\": 40/\"current\": 78/; s/\"temperature\": 40/\"temperature\": 78/' /tmp/smart_nvme.json")
+    data = helper("status")
+    assert "smart_temp" in alert_codes(data), alert_codes(data)
+    nvme = device_by_id(data, "smart:nvme0n1")
+    assert nvme["temperature_c"] == 78
+    dexec("mv /tmp/smart_nvme.orig.json /tmp/smart_nvme.json")
 
     print("helper tests PASS")
 

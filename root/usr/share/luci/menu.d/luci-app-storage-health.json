@@ -1,0 +1,34 @@
+{
+	"admin/status/storage": {
+		"title": "Storage",
+		"order": 8,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-storage-health" ]
+		}
+	},
+	"admin/status/storage/status": {
+		"title": "Status",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "storage-health/status"
+		},
+		"depends": {
+			"acl": [ "luci-app-storage-health" ]
+		}
+	},
+	"admin/status/storage/settings": {
+		"title": "Settings",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "storage-health/settings"
+		},
+		"depends": {
+			"acl": [ "luci-app-storage-health" ]
+		}
+	}
+}
