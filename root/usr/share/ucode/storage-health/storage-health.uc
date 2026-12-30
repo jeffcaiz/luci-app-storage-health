@@ -505,6 +505,20 @@ function source_matches_dev(src, devname) {
 	return false;
 }
 
+function sort_fs_usage(fslist) {
+	for (let i = 0; i < length(fslist); i++) {
+		for (let j = i + 1; j < length(fslist); j++) {
+			if (fslist[j].percent > fslist[i].percent ||
+				(fslist[j].percent == fslist[i].percent && fslist[j].mountpoint < fslist[i].mountpoint)) {
+				let t = fslist[i];
+				fslist[i] = fslist[j];
+				fslist[j] = t;
+			}
+		}
+	}
+	return fslist;
+}
+
 function collect_fs_usage(devname) {
 	let mounts = read_mounts();
 	let out = [];
@@ -579,17 +593,7 @@ function collect_fs_usage(devname) {
 		};
 	}
 
-	for (let i = 0; i < length(out); i++) {
-		for (let j = i + 1; j < length(out); j++) {
-			if (out[j].percent > out[i].percent ||
-				(out[j].percent == out[i].percent && out[j].mountpoint < out[i].mountpoint)) {
-				let t = out[i];
-				out[i] = out[j];
-				out[j] = t;
-			}
-		}
-	}
-	return out;
+	return sort_fs_usage(out);
 }
 
 function sum_fs_used(fslist) {
@@ -701,22 +705,6 @@ function add_life_alert(dev, label, info, cfg, code_a) {
 		slot, info.range, pct, LEVEL_LABEL[level], threshold);
 	add_alert(dev, level, code_a ? 'emmc_life_a' : 'emmc_life_b', msg,
 		{ slot: slot, percent: pct, threshold: threshold });
-}
-
-function add_usage_alerts(dev, pct, cfg, code, label, params) {
-	if (pct == null)
-		return;
-	let p = params != null ? params : {};
-	p.percent = pct;
-	if (pct >= cfg.usage_crit_percent) {
-		p.threshold = cfg.usage_crit_percent;
-		add_alert(dev, 'critical', code,
-			sprintf('%s usage %.1f%% reached critical threshold %s%%', label, pct, cfg.usage_crit_percent), p);
-	} else if (pct >= cfg.usage_warn_percent) {
-		p.threshold = cfg.usage_warn_percent;
-		add_alert(dev, 'warning', code,
-			sprintf('%s usage %.1f%% reached warning threshold %s%%', label, pct, cfg.usage_warn_percent), p);
-	}
 }
 
 function add_flash_pressure_alert(dev, pct, cfg) {
@@ -1084,12 +1072,14 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 		let bad_ratio = total_pebs > 0 ? bad * 100.0 / total_pebs : 0;
 		let reserve = u.reserved_for_bad == null ? 0 : u.reserved_for_bad;
 		let wear = (cfg.nand_pe_cycles > 0 && u.max_ec != null) ? u.max_ec * 100.0 / cfg.nand_pe_cycles : null;
+		let fslist = [];
 		for (let vi = 0; vi < length(u.volumes); vi++) {
-			let vol = u.volumes[vi];
-			let cap = (vol.usable_eb_size != null && vol.reserved_ebs != null)
-				? vol.usable_eb_size * vol.reserved_ebs : null;
-			vol.usage_percent = usage_percent_from_bytes(vol.data_bytes, cap);
+			let vfs = collect_fs_usage(u.volumes[vi].id);
+			for (let fi = 0; fi < length(vfs); fi++)
+				fslist[length(fslist)] = vfs[fi];
 		}
+		sort_fs_usage(fslist);
+		let worst_fs_entry = worst_fs(fslist);
 
 		let dev = {
 			id: 'ubi:' + u.name,
@@ -1113,6 +1103,10 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 			wear_configured: cfg.nand_pe_cycles > 0,
 			ro_mode: u.ro_mode == 1,
 			volumes: u.volumes,
+			filesystems: fslist,
+			fs_usage_percent: worst_fs_entry != null ? worst_fs_entry.percent : null,
+			fs_usage_mountpoint: worst_fs_entry != null ? worst_fs_entry.mountpoint : null,
+			fs_usage_source: worst_fs_entry != null ? worst_fs_entry.source : null,
 			mtd_bad_blocks: mtd == null ? null : mtd.bad_blocks,
 			mtd_ecc_failures: mtd == null ? null : mtd.ecc_failures,
 			mtd_corrected_bits: mtd == null ? null : mtd.corrected_bits,
@@ -1134,8 +1128,6 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 			if (vol.corrupted == 1)
 				add_alert(dev, 'critical', 'ubi_vol_corrupted',
 					'UBI volume ' + vol.name + ' is corrupted', { volume: vol.name });
-			add_usage_alerts(dev, vol.usage_percent, cfg, 'ubi_vol_usage',
-				sprintf('UBI volume %s', vol.name), { volume: vol.name });
 		}
 		if (bad > 0 && reserve == 0)
 			add_alert(dev, 'critical', 'ubi_bad_reserve',
@@ -1184,6 +1176,7 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 
 		if (mtd != null)
 			check_mtd_stats(dev, mtd, state, nextBaseline);
+		add_fs_usage_alerts(dev, cfg);
 
 		finalize_device(dev);
 		devs[length(devs)] = dev;
@@ -1814,9 +1807,7 @@ function alert_signature(res) {
 		let a = res.alerts[i];
 		if (a.level == 'warning' || a.level == 'critical') {
 			let suffix = '';
-			if (a.code == 'ubi_vol_usage' && a.params != null && a.params.volume != null)
-				suffix = ':' + a.params.volume;
-			else if (a.code == 'fs_usage' && a.params != null && a.params.mountpoint != null)
+			if (a.code == 'fs_usage' && a.params != null && a.params.mountpoint != null)
 				suffix = ':' + a.params.mountpoint;
 			parts[length(parts)] = a.level + ':' + a.device_id + ':' + a.code + suffix;
 		}

@@ -122,7 +122,13 @@ chmod +x /tmp/notify.sh""")
     ubi = device_by_id(data, "ubi:ubi0")
     assert ubi["kind"] == "nand"
     assert ubi["bad_peb_count"] == 0
-    assert ubi["volumes"][0]["name"] == "rootfs_data"
+    assert [v["name"] for v in ubi["volumes"]] == [
+        "ubootenv", "ubootenv2", "recovery", "fit", "rootfs_data"]
+    assert all(v["data_bytes"] == v["usable_eb_size"] * v["reserved_ebs"]
+               for v in ubi["volumes"])
+    assert all("usage_percent" not in v for v in ubi["volumes"])
+    assert ubi["filesystems"] == [] and ubi["fs_usage_percent"] is None, ubi
+    assert "ubi_vol_usage" not in alert_codes(data), alert_codes(data)
     nor = device_by_id(data, "mtd:nor")
     assert nor["kind"] == "nor"
     assert nor["capacity"] == "16.00 MiB"
@@ -239,13 +245,48 @@ chmod +x /bin/df""")
     fp_alerts = [a for a in emmc["alerts"] if a["code"] == "flash_pressure"]
     assert len(fp_alerts) == 1 and fp_alerts[0]["level"] == "warning", fp_alerts
 
-    # UBI volume usage threshold
+    # UBI volumes have no usage metric; capacity ratio never alerts
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
-    write_fixture("/sys/class/ubi/ubi0_0/data_bytes", "120000000")
+    write_fixture("/sys/class/ubi/ubi0_4/data_bytes", "40000000")
     data = helper("status")
-    assert "ubi_vol_usage" in alert_codes(data), alert_codes(data)
+    assert "ubi_vol_usage" not in alert_codes(data), alert_codes(data)
     ubi = device_by_id(data, "ubi:ubi0")
-    assert ubi["volumes"][0]["usage_percent"] > 95
+    assert ubi["health_level"] == "normal", ubi
+    assert ubi["filesystems"] == [] and ubi["fs_usage_percent"] is None, ubi
+
+    # Mounted UBIFS on a UBI volume feeds the existing fs_usage check
+    dexec("mkdir -p /tmp/fixture/proc")
+    write_fixture("/proc/mounts",
+        "/dev/ubi0_4 /overlay ubifs rw 0 0\n"
+        "/dev/ubi0_2 /rom ubifs ro 0 0")
+    dexec("cat >/tmp/fake-df.map <<'EOF'\n/overlay 100000 67000\n/rom 100000 100000\nEOF")
+    data = helper("status")
+    ubi = device_by_id(data, "ubi:ubi0")
+    assert "ubi_vol_usage" not in alert_codes(data), alert_codes(data)
+    assert "fs_usage" not in alert_codes(ubi), alert_codes(ubi)
+    assert ubi["fs_usage_percent"] == 67.0, ubi
+    assert ubi["fs_usage_mountpoint"] == "/overlay", ubi
+    assert ubi["fs_usage_source"] == "/dev/ubi0_4", ubi
+    assert len(ubi["filesystems"]) == 1, ubi["filesystems"]
+    assert ubi["filesystems"][0]["percent"] == 67.0, ubi["filesystems"]
+    assert ubi["filesystems"][0]["source"] == "/dev/ubi0_4"
+    assert ubi["filesystems"][0]["mountpoint"] == "/overlay"
+    assert ubi["filesystems"][0]["fstype"] == "ubifs"
+
+    dexec("cat >/tmp/fake-df.map <<'EOF'\n/overlay 100000 86000\n/rom 100000 100000\nEOF")
+    data = helper("status")
+    ubi = device_by_id(data, "ubi:ubi0")
+    assert ubi["health_level"] == "warning", ubi
+    assert [a["code"] for a in ubi["alerts"]] == ["fs_usage"], ubi["alerts"]
+    assert ubi["alerts"][0]["level"] == "warning"
+    assert ubi["alerts"][0]["params"]["mountpoint"] == "/overlay"
+
+    dexec("cat >/tmp/fake-df.map <<'EOF'\n/overlay 100000 96000\n/rom 100000 100000\nEOF")
+    data = helper("status")
+    ubi = device_by_id(data, "ubi:ubi0")
+    assert ubi["health_level"] == "critical", ubi
+    assert any(a["code"] == "fs_usage" and a["level"] == "critical" for a in ubi["alerts"]), ubi["alerts"]
+    assert "ubi_vol_usage" not in alert_codes(data), alert_codes(data)
 
     # Telegram notification
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")

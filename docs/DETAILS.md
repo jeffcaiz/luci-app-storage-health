@@ -33,7 +33,7 @@ The collector is storage-agnostic: onboard flash and traditional disks can appea
 | Storage type / combination | Card grouping | Data source / dependency | Key metrics | Alerts | Life Used Estimate |
 | --- | --- | --- | --- | --- | --- |
 | eMMC | One card per whole `/dev/mmcblkN` | sysfs; optional `mmc-utils` / debugfs | Life Time A/B, Pre EOL, flash space pressure, per-filesystem usage, capacity, MMC version | Life thresholds, Pre EOL warning/critical, flash pressure thresholds, filesystem usage thresholds | Larger known Life Time A/B value (the worse die) |
-| NAND managed by UBI | One card per UBI device (e.g. `ubi0`) | `/sys/class/ubi`, attached MTD; built-in | Bad PEBs, bad-block reserve, `max_ec`, ECC errors, volumes | Reserve exhausted, read-only mode, corrupted volume, bad-block ratio/growth, wear (when `nand_pe_cycles` set), ECC errors/growth, volume usage | `max_ec` divided by configured `nand_pe_cycles`; unavailable if P/E cycles are not configured |
+| NAND managed by UBI | One card per UBI device (e.g. `ubi0`) | `/sys/class/ubi`, attached MTD; built-in | Bad PEBs, bad-block reserve, `max_ec`, ECC errors, volumes, mounted filesystem usage | Reserve exhausted, read-only mode, corrupted volume, bad-block ratio/growth, wear (when `nand_pe_cycles` set), ECC errors/growth, filesystem usage thresholds | `max_ec` divided by configured `nand_pe_cycles`; unavailable if P/E cycles are not configured |
 | Raw NAND through MTD | NAND partitions not attached to UBI aggregate into one `NAND (MTD)` card | `/sys/class/mtd`; built-in | Bad blocks/ratio, uncorrectable ECC, partitions | Bad-block ratio/growth, ECC failure/growth | Not available (MTD exposes no wear counter) |
 | SPI NOR | NOR partitions aggregate into one `SPI NOR` card | `/sys/class/mtd`; built-in | Bad blocks/ratio, uncorrectable ECC, partitions | Bad-block ratio/growth, ECC failure/growth | Not available (NOR exposes no wear counter) |
 | NVMe SSD | One card per whole NVMe disk | `smartctl -j`; `smartmontools` optional | SMART status, `percentage_used`, temperature, media errors, spare/critical warning, flash space pressure, per-filesystem usage | SMART failed, wear thresholds, Critical Warning, available spare, media errors/growth, temperature, flash pressure thresholds, filesystem usage thresholds | `percentage_used` |
@@ -76,7 +76,7 @@ All polling is read-only. Alert state is kept in `/tmp`; no flash writes are per
   - UBI read-only mode, corrupted volume, or bad blocks with zero reserve: critical.
   - Bad block ratio reaches `nand_bad_ratio_warn` / `nand_bad_ratio_crit`; bad block count grows relative to baseline: warning/critical.
   - `max_ec` wear percentage reaches `warn_percent` / `crit_percent` (requires `nand_pe_cycles`).
-  - UBI volume usage (`data_bytes / (usable_eb_size * reserved_ebs)`) reaches `usage_warn_percent` / `usage_crit_percent`: warning/critical (`ubi_vol_usage`); this is part of the filesystem/volume capacity view.
+  - Mounted writable filesystems on UBI volumes (for example UBIFS on `rootfs_data`) are evaluated by the same per-filesystem usage check (`fs_usage`) against `usage_warn_percent` / `usage_crit_percent`. Unmounted or read-only UBI volumes have no usage metric and do not trigger usage alerts.
   - MTD `ecc_failures > 0` or growth relative to baseline: warning.
 - NAND wear percentage requires datasheet P/E cycles in `nand_pe_cycles`. `0` disables the conversion and only displays `max_ec`.
 
@@ -151,8 +151,8 @@ The **Monitoring → Test** section runs one complete check with the saved confi
 | `interval` | `3600` | Check interval in seconds |
 | `warn_percent` | `75` | Warning threshold for eMMC Life Time / NAND wear percentage |
 | `crit_percent` | `95` | Critical threshold for eMMC Life Time / NAND wear percentage |
-| `usage_warn_percent` | `85` | Warning threshold for each mounted filesystem or UBI volume (including HDDs) |
-| `usage_crit_percent` | `95` | Critical threshold for each mounted filesystem or UBI volume (including HDDs) |
+| `usage_warn_percent` | `85` | Warning threshold for each mounted writable filesystem (including HDDs and UBIFS volumes on UBI) |
+| `usage_crit_percent` | `95` | Critical threshold for each mounted writable filesystem (including HDDs and UBIFS volumes on UBI) |
 | `flash_warn_percent` | `80` | Warning threshold for whole-device flash space pressure on eMMC and SSDs |
 | `flash_crit_percent` | `90` | Critical threshold for whole-device flash space pressure on eMMC and SSDs |
 | `temp_warn_c` | `60` | Warning threshold (°C) for SMART disk temperature |

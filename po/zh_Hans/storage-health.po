@@ -438,14 +438,8 @@ msgstr "SMART 已用寿命百分比 %s%s"
 msgid "SMART used life %s%s, reached %s threshold %s%%"
 msgstr "SMART 已用寿命百分比 %s%s，达到%s阈值 %s%%"
 
-msgid "UBI volume %s usage %s reached %s threshold %s%%"
-msgstr "UBI 卷 %s 使用率 %s，达到%s阈值 %s%%"
-
 msgid "SMART temperature %s°C reached %s threshold %s°C"
 msgstr "SMART 温度 %s°C，达到%s阈值 %s°C"
-
-msgid "Usage: %s"
-msgstr "使用率：%s"
 
 msgid "Used: %s"
 msgstr "已用：%s"
@@ -651,8 +645,8 @@ msgstr "用于 eMMC Life Time 与 NAND 磨损百分比的警告和危险阈值�
 msgid "Warning and critical thresholds for total used space on an eMMC or SSD. Keeping enough free headroom helps flash garbage collection and wear leveling. The critical threshold should be higher than the warning threshold."
 msgstr "用于 eMMC 或 SSD 整盘已用空间占比的警告和危险阈值。保留足够的空闲余量有助于闪存垃圾回收与磨损均衡；危险阈值应高于警告阈值。"
 
-msgid "Warning and critical thresholds for filesystem and volume usage. If any writable filesystem or UBI volume reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold."
-msgstr "用于文件系统和卷使用率的警告与危险阈值。任意一个可写的文件系统或 UBI 卷达到阈值时，会触发对应级别的告警；只读的固件或系统分区不计入。危险阈值应高于警告阈值。"
+msgid "Warning and critical thresholds for mounted filesystem usage. If any mounted writable filesystem, including a UBIFS volume on UBI, reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold."
+msgstr "用于已挂载文件系统使用率的警告与危险阈值。任意一个已挂载的可写文件系统（包括 UBI 上的 UBIFS 卷）达到阈值时，会触发对应级别的告警；只读的固件或系统分区不计入。危险阈值应高于警告阈值。"
 
 msgid "Warning and critical thresholds for disks that report SMART temperature data. Reaching a threshold triggers the corresponding alert; the critical threshold should be higher than the warning threshold. eMMC and NAND do not expose temperature data here."
 msgstr "用于上报 SMART 温度数据的磁盘的警告和危险阈值。达到阈值会触发对应级别的告警；危险阈值应高于警告阈值。eMMC 和 NAND 此处不提供温度数据。"

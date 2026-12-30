@@ -230,7 +230,7 @@ return baseclass.extend({
 			o.rmempty = false;
 
 			ss = subsection('__usage__', _('Filesystem Usage Thresholds'),
-				_('Warning and critical thresholds for filesystem and volume usage. If any writable filesystem or UBI volume reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold.'));
+				_('Warning and critical thresholds for mounted filesystem usage. If any mounted writable filesystem, including a UBIFS volume on UBI, reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold.'));
 
 			o = ss.option(form.Value, 'usage_warn_percent', _('Warning threshold (%)'));
 			o.default = '85';

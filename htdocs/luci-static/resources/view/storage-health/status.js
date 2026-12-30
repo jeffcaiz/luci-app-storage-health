@@ -298,9 +298,6 @@ function alertText(a, fallbackDevice) {
 	case 'fs_usage':
 		return _('Filesystem %s (%s) usage %s reached %s threshold %s%%').format(
 			p.mountpoint || '', p.source || '', fmtPct(p.percent, 1), levelLabel(a.level), p.threshold);
-	case 'ubi_vol_usage':
-		return _('UBI volume %s usage %s reached %s threshold %s%%').format(
-			p.volume || '', fmtPct(p.percent, 1), levelLabel(a.level), p.threshold);
 	case 'flash_pressure':
 		return _('Flash space pressure %s reached %s threshold %s%%').format(
 			fmtPct(p.percent, 1), levelLabel(a.level), p.threshold);
@@ -657,6 +654,8 @@ return view.extend({
 				dev.mtd_corrected_bits == null ? '—' : dev.mtd_corrected_bits,
 				dev.mtd_ecc_strength == null ? '—' : dev.mtd_ecc_strength,
 				dev.mtd_bitflip_threshold == null ? '—' : dev.mtd_bitflip_threshold));
+			if (dev.filesystems && dev.filesystems.length)
+				lines.push(_('Filesystems') + ':\n' + this.filesystemRawLines(dev));
 			if (dev.volumes && dev.volumes.length) {
 				var volLines = [];
 				for (var vi = 0; vi < dev.volumes.length; vi++) {
@@ -665,7 +664,6 @@ return view.extend({
 						_('Data: %s / Reserved LEBs: %s').format(
 							vol.data_bytes == null ? '—' : this.fmtBytes(vol.data_bytes),
 							vol.reserved_ebs == null ? '—' : vol.reserved_ebs) + ' · ' +
-						(vol.usage_percent != null ? _('Usage: %s').format(fmtPct(vol.usage_percent, 1)) + ' · ' : '') +
 						(vol.corrupted == 1 ? _('Corrupted') : _('Normal')));
 				}
 				lines.push(_('UBI Volumes') + ':\n' + volLines.join('\n'));
@@ -831,6 +829,9 @@ return view.extend({
 		rows.push(this.metricRow(_('Uncorrectable ECC Errors'),
 			dev.mtd_ecc_failures == null ? '—' : String(dev.mtd_ecc_failures),
 			alertLevelFor(dev, ['mtd_ecc_failure', 'mtd_ecc_growth'])));
+		rows.push(this.metricRow(_('Filesystem Usage'),
+			this.filesystemUsageText(dev),
+			alertLevelFor(dev, ['fs_usage'])));
 
 		if ((dev.volumes && dev.volumes.length) || dev.ro_mode) {
 			var names = [];
@@ -840,13 +841,11 @@ return view.extend({
 				for (var vi = 0; vi < dev.volumes.length; vi++) {
 					var vol = dev.volumes[vi];
 					var volName = vol.name || vol.id;
-					if (vol.usage_percent != null)
-						volName += ' ' + fmtPct(vol.usage_percent, 1);
 					names.push(vol.corrupted == 1 ? volName + ' (' + _('Corrupted') + ')' : volName);
 				}
 			}
 			rows.push(this.metricRow(_('Volumes'), names.join(', ') || '—',
-				alertLevelFor(dev, ['ubi_ro_mode', 'ubi_vol_corrupted', 'ubi_vol_usage'])));
+				alertLevelFor(dev, ['ubi_ro_mode', 'ubi_vol_corrupted'])));
 		}
 		return rows;
 	},

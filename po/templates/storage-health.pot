@@ -438,13 +438,7 @@ msgstr ""
 msgid "SMART used life %s%s, reached %s threshold %s%%"
 msgstr ""
 
-msgid "UBI volume %s usage %s reached %s threshold %s%%"
-msgstr ""
-
 msgid "SMART temperature %s°C reached %s threshold %s°C"
-msgstr ""
-
-msgid "Usage: %s"
 msgstr ""
 
 msgid "Used: %s"
@@ -648,7 +642,7 @@ msgstr ""
 msgid "Warning and critical thresholds for total used space on an eMMC or SSD. Keeping enough free headroom helps flash garbage collection and wear leveling. The critical threshold should be higher than the warning threshold."
 msgstr ""
 
-msgid "Warning and critical thresholds for filesystem and volume usage. If any writable filesystem or UBI volume reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold."
+msgid "Warning and critical thresholds for mounted filesystem usage. If any mounted writable filesystem, including a UBIFS volume on UBI, reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold."
 msgstr ""
 
 msgid "Warning and critical thresholds for disks that report SMART temperature data. Reaching a threshold triggers the corresponding alert; the critical threshold should be higher than the warning threshold. eMMC and NAND do not expose temperature data here."
