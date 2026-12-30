@@ -612,6 +612,12 @@ msgstr "设备"
 msgid "Executed on alerts with arguments: level, message, and path to the full JSON file."
 msgstr "告警时执行，参数依次为：告警级别、消息、包含完整 JSON 的文件路径。"
 
+msgid "Filesystem usage could not be checked for all mounts. See the status page for details."
+msgstr "部分挂载点的使用率无法读取，请查看状态页了解详情。"
+
+msgid "Unable to read filesystem usage for %s"
+msgstr "无法读取 %s 的文件系统使用率"
+
 msgid "Filesystem %s (%s) usage %s reached %s threshold %s%%"
 msgstr "文件系统 %s（%s）使用率 %s 达到%s阈值 %s%%"
 

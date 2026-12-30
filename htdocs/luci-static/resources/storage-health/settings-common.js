@@ -129,8 +129,10 @@ function runCheckNow(ev) {
 		}
 		var notification = data.notification || {};
 		var alerts = data.alerts || [];
-		var count = 0, hasCritical = false;
+		var count = 0, hasCritical = false, fsUnavailable = false;
 		for (var i = 0; i < alerts.length; i++) {
+			if (alerts[i].code === 'fs_unavailable')
+				fsUnavailable = true;
 			if (alerts[i].level === 'warning' || alerts[i].level === 'critical') {
 				count++;
 				if (alerts[i].level === 'critical')
@@ -145,6 +147,9 @@ function runCheckNow(ev) {
 			} else {
 				msg = _('Check completed: storage has recovered; recovery notification was sent.');
 			}
+		} else if (count === 0 && fsUnavailable) {
+			msg = _('Filesystem usage could not be checked for all mounts. See the status page for details.');
+			style = 'warning';
 		} else if (count === 0) {
 			msg = _('Check completed: no alerts required; no notification was sent.');
 		} else if (notification.attempted === false) {

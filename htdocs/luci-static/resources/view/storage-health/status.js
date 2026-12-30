@@ -295,6 +295,8 @@ function alertText(a, fallbackDevice) {
 		return _('NVMe Critical Warning: %s').format(criticalWarningText(p.cw));
 	case 'smart_spare':
 		return _('NVMe available spare %s%% is below threshold %s%%').format(p.spare, p.threshold);
+	case 'fs_unavailable':
+		return _('Unable to read filesystem usage for %s').format(p.mountpoint);
 	case 'fs_usage':
 		return _('Filesystem %s (%s) usage %s reached %s threshold %s%%').format(
 			p.mountpoint || '', p.source || '', fmtPct(p.percent, 1), levelLabel(a.level), p.threshold);
@@ -811,7 +813,7 @@ return view.extend({
 			alertLevelFor(dev, ['flash_pressure'])));
 		rows.push(this.metricRow(_('Filesystem Usage'),
 			this.filesystemUsageText(dev),
-			alertLevelFor(dev, ['fs_usage'])));
+			alertLevelFor(dev, ['fs_usage', 'fs_unavailable'])));
 		return rows;
 	},
 
@@ -831,7 +833,7 @@ return view.extend({
 			alertLevelFor(dev, ['mtd_ecc_failure', 'mtd_ecc_growth'])));
 		rows.push(this.metricRow(_('Filesystem Usage'),
 			this.filesystemUsageText(dev),
-			alertLevelFor(dev, ['fs_usage'])));
+			alertLevelFor(dev, ['fs_usage', 'fs_unavailable'])));
 
 		if ((dev.volumes && dev.volumes.length) || dev.ro_mode) {
 			var names = [];
@@ -891,7 +893,7 @@ return view.extend({
 		}
 		rows.push(this.metricRow(_('Filesystem Usage'),
 			this.filesystemUsageText(dev),
-			alertLevelFor(dev, ['fs_usage'])));
+			alertLevelFor(dev, ['fs_usage', 'fs_unavailable'])));
 		rows.push(this.metricRow(_('Temperature'),
 			dev.temperature_c == null ? '—' : _('%s °C').format(dev.temperature_c),
 			alertLevelFor(dev, ['smart_temp'])));

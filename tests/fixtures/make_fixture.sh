@@ -10,6 +10,8 @@ w() {
 	printf '%s\n' "$2" >"$ROOT$1"
 }
 
+w /proc/mounts 'tmpfs /tmp tmpfs rw 0 0'
+
 # eMMC /sys/class/block/mmcblk0
 w /sys/class/block/mmcblk0/device/manfid '0x000015'
 w /sys/class/block/mmcblk0/device/name '8GTF4R'

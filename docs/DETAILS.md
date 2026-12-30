@@ -76,6 +76,7 @@ All polling is read-only. Alert state is kept in `/tmp`; no flash writes are per
   - UBI read-only mode, corrupted volume, or bad blocks with zero reserve: critical.
   - Bad block ratio reaches `nand_bad_ratio_warn` / `nand_bad_ratio_crit`; bad block count grows relative to baseline: warning/critical.
   - `max_ec` wear percentage reaches `warn_percent` / `crit_percent` (requires `nand_pe_cycles`).
+  - Volume sources such as `/dev/ubi0_4`, `ubi0_4`, `ubi0:rootfs_data` and `ubi:rootfs_data` (UBI device 0) are matched by exact volume ID or name. Multiple aliases of one volume count once.
   - Mounted writable filesystems on UBI volumes (for example UBIFS on `rootfs_data`) are evaluated by the same per-filesystem usage check (`fs_usage`) against `usage_warn_percent` / `usage_crit_percent`. Unmounted or read-only UBI volumes have no usage metric and do not trigger usage alerts.
   - MTD `ecc_failures > 0` or growth relative to baseline: warning.
 - NAND wear percentage requires datasheet P/E cycles in `nand_pe_cycles`. `0` disables the conversion and only displays `max_ec`.
@@ -126,6 +127,8 @@ Attention is shown in the UI only; warning and critical trigger external notific
 - Alert state lives in `/tmp/storage-health/state.json`; no flash writes are made.
 - Deduplication uses an alert signature (level + device + code). Active alerts repeat every `repeat_interval` seconds.
 - Delivery failures set `needs_retry` and are retried on the next check.
+- Filesystem usage uses `100 × Used / (Used + Available)` from `df -kP`, excluding reserved space. Thresholds use the unrounded value. Raw total bytes and whole-device flash pressure retain their original denominators.
+- If the mount table is unreadable or a monitored filesystem cannot be measured, `fs_unavailable` appears as attention. The affected disk's aggregate usage and flash pressure are unavailable. Other valid readings can still trigger alerts. Recovery waits for a complete filesystem check.
 - When all alerts clear, a single `recovery` notification is sent if `notify_recovery` is enabled.
 
 ## Configuration UI

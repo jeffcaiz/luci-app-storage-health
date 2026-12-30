@@ -441,8 +441,8 @@ function source_belongs_to_dev(src, devname) {
 
 function read_mounts() {
 	let data = fs.readfile(spath('/proc/mounts'));
-	if (data == null)
-		return [];
+	if (data == null || trim(data) == '')
+		return null;
 	let out = [];
 	let lines = split(data, '\n');
 	for (let i = 0; i < length(lines); i++) {
@@ -472,8 +472,11 @@ function df_usage(mountpoint) {
 		if (line == '' || match(line, /^Filesystem/) != null)
 			continue;
 		let f = split(line, /[ \t]+/);
-		if (length(f) >= 3 && match(f[1], /^[0-9]+$/) != null && match(f[2], /^[0-9]+$/) != null)
-			return { total_kb: int(f[1]), used_kb: int(f[2]) };
+		if (length(f) >= 6 && match(f[1], /^[0-9]+$/) != null &&
+			match(f[2], /^[0-9]+$/) != null && match(f[3], /^-?[0-9]+$/) != null) {
+			let available = int(f[3]);
+			return { total_kb: int(f[1]), used_kb: int(f[2]), available_kb: available > 0 ? available : 0 };
+		}
 	}
 	return null;
 }
@@ -519,11 +522,31 @@ function sort_fs_usage(fslist) {
 	return fslist;
 }
 
-function collect_fs_usage(devname) {
-	let mounts = read_mounts();
+// One helper invocation collects one snapshot for all storage devices.
+const mounts = read_mounts();
+
+function collect_fs_usage(devname, errors, volumes) {
 	let out = [];
-	if (length(mounts) == 0)
+	if (mounts == null) {
+		errors[length(errors)] = '/proc/mounts';
 		return out;
+	}
+
+	// UBI volume IDs are exact identifiers, never partition prefixes.
+	let aliases = {};
+	for (let i = 0; volumes != null && i < length(volumes); i++) {
+		let v = volumes[i];
+		aliases['/dev/' + v.id] = v.id;
+		aliases[v.id] = v.id;
+		aliases[devname + ':' + v.name] = v.id;
+		if (devname == 'ubi0')
+			aliases['ubi:' + v.name] = v.id;
+	}
+	function source_key(src) {
+		if (volumes != null)
+			return aliases[src];
+		return source_matches_dev(src, devname) ? src : null;
+	}
 
 	let loop_names = {};
 	let block_dir = fs.lsdir(spath('/sys/class/block'));
@@ -548,7 +571,7 @@ function collect_fs_usage(devname) {
 					best_mnt = mounts[j];
 				}
 			}
-			if (best_mnt != null && source_matches_dev(best_mnt.source, devname))
+			if (best_mnt != null && source_key(best_mnt.source) != null)
 				loop_names[nm] = true;
 		}
 	}
@@ -560,35 +583,30 @@ function collect_fs_usage(devname) {
 		if (index(opts, ',ro,') >= 0)
 			continue;
 		let src = m.source;
-		let relevant = false;
-		if (source_matches_dev(src, devname))
-			relevant = true;
-		else if (substr(src, 0, 5) == '/dev/' && match(substr(src, 5), /^loop[0-9]+$/) != null) {
-			let ln = substr(src, 5);
-			if (loop_names[ln] === true)
-				relevant = true;
-		}
-		if (!relevant)
+		let key = source_key(src);
+		if (key == null && substr(src, 0, 5) == '/dev/' && loop_names[substr(src, 5)] === true)
+			key = src;
+		if (key == null)
 			continue;
-		if (!exists(chosen, src) || length(m.mountpoint) < length(chosen[src].mountpoint))
-			chosen[src] = m;
+		if (!exists(chosen, key) || length(m.mountpoint) < length(chosen[key].mountpoint))
+			chosen[key] = m;
 	}
 
-	for (let src in chosen) {
-		let u = df_usage(chosen[src].mountpoint);
-		if (u == null || u.total_kb == null || u.total_kb <= 0)
+	for (let key in chosen) {
+		let m = chosen[key];
+		let u = df_usage(m.mountpoint);
+		// Reserved blocks are not available to ordinary writers.
+		let pct = u == null ? null : usage_percent_from_bytes(u.used_kb, u.used_kb + u.available_kb);
+		if (pct == null || u.total_kb <= 0) {
+			errors[length(errors)] = m.mountpoint;
 			continue;
-		let used_bytes = u.used_kb * 1024;
-		let total_bytes = u.total_kb * 1024;
-		let pct = usage_percent_from_bytes(used_bytes, total_bytes);
-		if (pct == null)
-			continue;
+		}
 		out[length(out)] = {
-			source: src,
-			mountpoint: chosen[src].mountpoint,
-			fstype: chosen[src].fstype,
-			used_bytes: used_bytes,
-			total_bytes: total_bytes,
+			source: m.source,
+			mountpoint: m.mountpoint,
+			fstype: m.fstype,
+			used_bytes: u.used_kb * 1024,
+			total_bytes: u.total_kb * 1024,
 			percent: pct
 		};
 	}
@@ -722,7 +740,10 @@ function add_flash_pressure_alert(dev, pct, cfg) {
 	}
 }
 
-function add_fs_usage_alerts(dev, cfg) {
+function add_fs_usage_alerts(dev, cfg, errors) {
+	for (let i = 0; i < length(errors); i++)
+		add_alert(dev, 'attention', 'fs_unavailable',
+			'Unable to read filesystem usage for ' + errors[i], { mountpoint: errors[i] });
 	let fslist = dev.filesystems;
 	if (fslist == null)
 		return;
@@ -852,9 +873,10 @@ function collect_emmc(cfg, state, nextBaseline) {
 
 		let sectors = read_int(sysbase + '/size');
 		let bytes = sectors == null ? null : sectors * 512;
-		let fslist = collect_fs_usage(name);
+		let fs_errors = [];
+		let fslist = collect_fs_usage(name, fs_errors);
 		let worst = worst_fs(fslist);
-		let used_bytes = sum_fs_used(fslist);
+		let used_bytes = length(fs_errors) ? null : sum_fs_used(fslist);
 		let flash_pct = usage_percent_from_bytes(used_bytes, bytes);
 
 		let life_a = life_from_code(life_a_code);
@@ -913,7 +935,7 @@ function collect_emmc(cfg, state, nextBaseline) {
 			add_alert(dev, 'warning', 'emmc_pre_eol',
 				'Pre EOL status is warning (0x02); the eMMC is approaching end of life', { code: 2 });
 		add_flash_pressure_alert(dev, flash_pct, cfg);
-		add_fs_usage_alerts(dev, cfg);
+		add_fs_usage_alerts(dev, cfg, fs_errors);
 		if (dev.telemetry_missing) {
 			dev.note_code = 'emmc_telemetry_missing';
 			dev.note = 'eMMC life time data is unavailable (kernel sysfs fields missing and mmc-utils not installed).';
@@ -1072,13 +1094,8 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 		let bad_ratio = total_pebs > 0 ? bad * 100.0 / total_pebs : 0;
 		let reserve = u.reserved_for_bad == null ? 0 : u.reserved_for_bad;
 		let wear = (cfg.nand_pe_cycles > 0 && u.max_ec != null) ? u.max_ec * 100.0 / cfg.nand_pe_cycles : null;
-		let fslist = [];
-		for (let vi = 0; vi < length(u.volumes); vi++) {
-			let vfs = collect_fs_usage(u.volumes[vi].id);
-			for (let fi = 0; fi < length(vfs); fi++)
-				fslist[length(fslist)] = vfs[fi];
-		}
-		sort_fs_usage(fslist);
+		let fs_errors = [];
+		let fslist = collect_fs_usage(u.name, fs_errors, u.volumes);
 		let worst_fs_entry = worst_fs(fslist);
 
 		let dev = {
@@ -1176,7 +1193,7 @@ function collect_ubi(cfg, state, nextBaseline, mtdByNum) {
 
 		if (mtd != null)
 			check_mtd_stats(dev, mtd, state, nextBaseline);
-		add_fs_usage_alerts(dev, cfg);
+		add_fs_usage_alerts(dev, cfg, fs_errors);
 
 		finalize_device(dev);
 		devs[length(devs)] = dev;
@@ -1416,9 +1433,10 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 			bytes = sectors * 512;
 	}
 
-	let fslist = collect_fs_usage(nm);
+	let fs_errors = [];
+	let fslist = collect_fs_usage(nm, fs_errors);
 	let worst = worst_fs(fslist);
-	let used_bytes = sum_fs_used(fslist);
+	let used_bytes = length(fs_errors) ? null : sum_fs_used(fslist);
 	let used_text = used_bytes == null ? 'Unknown' : fmt_bytes(used_bytes);
 	let flash_pct = (is_nvme || kind !== 'hdd') ? usage_percent_from_bytes(used_bytes, bytes) : null;
 
@@ -1650,7 +1668,7 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 
 	if (flash_pct != null)
 		add_flash_pressure_alert(dev, flash_pct, cfg);
-	add_fs_usage_alerts(dev, cfg);
+	add_fs_usage_alerts(dev, cfg, fs_errors);
 	add_temp_alerts(dev, cfg);
 	finalize_device(dev);
 	return dev;
@@ -2112,6 +2130,20 @@ function run_check(cfg) {
 	let prev_sig = prev.last_signature ? prev.last_signature : '';
 	let last_sent = prev.last_sent ? int(prev.last_sent) : 0;
 	let needs_retry = prev.needs_retry === true;
+
+	// Missing measurements cannot confirm recovery. Preserve notification
+	// history, but still advance the hardware counters and report new alerts.
+	if (send_level == 'normal' && (prev_level == 'warning' || prev_level == 'critical')) {
+		for (let i = 0; i < length(res.alerts); i++) {
+			if (res.alerts[i].code == 'fs_unavailable') {
+				prev.baseline = baseline;
+				write_state(prev);
+				res.notification = { attempted: false, delivered: false, level: '',
+					message: '', channels: 0, errors: [] };
+				return res;
+			}
+		}
+	}
 
 	let attempted = false;
 	let delivered = true;

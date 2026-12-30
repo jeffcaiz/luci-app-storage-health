@@ -609,6 +609,12 @@ msgstr ""
 msgid "Executed on alerts with arguments: level, message, and path to the full JSON file."
 msgstr ""
 
+msgid "Filesystem usage could not be checked for all mounts. See the status page for details."
+msgstr ""
+
+msgid "Unable to read filesystem usage for %s"
+msgstr ""
+
 msgid "Filesystem %s (%s) usage %s reached %s threshold %s%%"
 msgstr ""
 

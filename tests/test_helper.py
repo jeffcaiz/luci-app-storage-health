@@ -216,10 +216,10 @@ chmod +x /tmp/notify.sh""")
 #!/bin/sh
 mp=""
 for arg in "$@"; do mp="$arg"; done
-while read m t u; do
+while read m t u a; do
 	if [ "$m" = "$mp" ]; then
 		printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
-		printf 'fake %s %s %s 0%% %s\n' "$t" "$u" "$((t-u))" "$mp"
+		printf 'fake %s %s %s 0%% %s\n' "$t" "$u" "${a:-$((t-u))}" "$mp"
 		exit 0
 	fi
 done </tmp/fake-df.map
@@ -244,6 +244,12 @@ chmod +x /bin/df""")
     assert sorted(a["level"] for a in fs_alerts) == ["critical", "warning"], fs_alerts
     fp_alerts = [a for a in emmc["alerts"] if a["code"] == "flash_pressure"]
     assert len(fp_alerts) == 1 and fp_alerts[0]["level"] == "warning", fp_alerts
+
+    # A missing partition reading makes whole-disk pressure incomplete.
+    dexec("echo '/data 500000 480000' >/tmp/fake-df.map")
+    emmc = device_by_id(helper("status"), "emmc:mmcblk0")
+    assert emmc["flash_pressure_percent"] is None, emmc
+    assert alert_codes(emmc) == {"fs_usage", "fs_unavailable"}, emmc
 
     # UBI volumes have no usage metric; capacity ratio never alerts
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
@@ -287,6 +293,52 @@ chmod +x /bin/df""")
     assert ubi["health_level"] == "critical", ubi
     assert any(a["code"] == "fs_usage" and a["level"] == "critical" for a in ubi["alerts"]), ubi["alerts"]
     assert "ubi_vol_usage" not in alert_codes(data), alert_codes(data)
+
+    # Reserved space from the router report is excluded from usable capacity.
+    dexec("echo '/overlay 69496 44000 21904' >/tmp/fake-df.map")
+    for src in ("ubi0:rootfs_data", "ubi0_4", "ubi:rootfs_data", "/dev/ubi0_4"):
+        write_fixture("/proc/mounts", f"{src} /overlay ubifs rw 0 0")
+        ubi = device_by_id(helper("status"), "ubi:ubi0")
+        assert ubi["fs_usage_source"] == src, ubi
+        assert abs(ubi["fs_usage_percent"] - 44000 * 100 / 65904) < 0.001, ubi
+        assert ubi["filesystems"][0]["total_bytes"] == 69496 * 1024
+
+    # ubi0_10 must not match ubi0_1. Aliases of the same volume count once.
+    write_fixture("/proc/mounts",
+        "/dev/ubi0_10 /data ubifs rw 0 0\n"
+        "ubi0:data /mnt/data ubifs rw 0 0\n"
+        "ubi0:rootfs_data /overlay ubifs rw 0 0")
+    dexec("mkdir -p /tmp/fixture/sys/class/ubi/ubi0_10")
+    write_fixture("/sys/class/ubi/ubi0_10/name", "data")
+    dexec("printf '/data 1000 900\\n/overlay 69496 65000 904\\n' >/tmp/fake-df.map")
+    ubi = device_by_id(helper("status"), "ubi:ubi0")
+    assert [f["mountpoint"] for f in ubi["filesystems"]] == ["/overlay", "/data"], ubi
+    assert [a["level"] for a in ubi["alerts"]] == ["critical", "warning"], ubi
+
+    # A partial sample must still surface a valid critical alert.
+    reset_state()
+    dexec("echo '/overlay 69496 65000 904' >/tmp/fake-df.map")
+    data = helper("check")
+    assert data["notification"]["level"] == "critical", data
+    assert alert_codes(data) == {"fs_usage", "fs_unavailable"}, data
+    previous = read_state()
+    dexec("mv /tmp/fixture/proc/mounts /tmp/mounts.saved")
+    data = helper("check")
+    assert "fs_unavailable" in alert_codes(data) and not data["notification"]["attempted"]
+    dexec("mv /tmp/mounts.saved /tmp/fixture/proc/mounts")
+    for row in ("", "/overlay 69496 65000 invalid"):
+        dexec(f"echo '{row}' >/tmp/fake-df.map")
+        data = helper("check")
+        assert data["overall"]["level"] == "attention", data
+        assert not data["notification"]["attempted"]
+        assert read_state()["last_level"] == "critical"
+        assert read_state()["last_signature"] == previous["last_signature"]
+    dexec("printf '/data 1000 100\\n/overlay 69496 65000 904\\n' >/tmp/fake-df.map")
+    assert not helper("check")["notification"]["attempted"]
+    dexec("printf '/data 1000 100\\n/overlay 69496 44000 21904\\n' >/tmp/fake-df.map")
+    assert helper("check")["notification"]["level"] == "recovery"
+    assert not helper("check")["notification"]["attempted"]
+    assert len(notify_lines()) == 2
 
     # Telegram notification
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
