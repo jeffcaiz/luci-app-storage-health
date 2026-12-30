@@ -575,6 +575,44 @@ chmod +x /usr/bin/wget""")
     assert nvme["temperature_c"] == 78
     dexec("mv /tmp/smart_nvme.orig.json /tmp/smart_nvme.json")
 
+    # USB-SATA bridge: only the SAT retry reports the sleeping disk.
+    dexec("mkdir -p /tmp/fixture/sys/devices/usb1/sda && "
+          "ln -s /tmp/fixture/sys/devices/usb1/sda /tmp/fixture/sys/class/block/sda/device")
+    write_fixture("/sys/class/block/sda/device/model", "Kingston A400")
+    write_fixture("/sys/class/block/sda/size", "2000000")
+    write_fixture("/proc/mounts", "/dev/sda1 /data ext4 rw 0 0")
+    dexec("echo '/data 900000 450000' >/tmp/fake-df.map")
+    baseline = read_state()["baseline"]["smart"]["sda"]
+    for mode in ("STANDBY", "Sleep", "idle"):
+        dexec("cat >/tmp/sat-response.json; : >/tmp/sat-probes.log",
+              input_text=json.dumps({"power_mode": mode}))
+        data = helper("check" if mode == "STANDBY" else "status")
+        assert data["overall"]["device_count"] == 6, data["overall"]
+        disk = device_by_id(data, "smart:sda")
+        assert disk["standby"] is True and disk["note_code"] == "smart_standby", disk
+        assert disk["note_arg"] == mode.lower() and disk["model"] == "Kingston A400"
+        assert disk["health_level"] == "normal" and not disk["alerts"], disk
+        assert disk["fs_usage_percent"] == 50 and disk["fs_usage_mountpoint"] == "/data"
+        assert all(disk[k] is None for k in (
+            "smart_passed", "temperature_c", "power_on_hours", "data_written_bytes",
+            "wear_percent", "wear_source", "media_errors", "critical_warning",
+            "available_spare", "available_spare_threshold", "unsafe_shutdowns",
+            "reallocated_sectors", "pending_sectors", "uncorrectable_sectors",
+            "reported_uncorrect", "crc_errors")), disk
+        assert dexec("cat /tmp/sat-probes.log").stdout.splitlines() == [
+            "-j -n standby -a /tmp/fixture/dev/sda",
+            "-j -n standby -d sat -a /tmp/fixture/dev/sda"]
+    assert read_state()["baseline"]["smart"]["sda"] == baseline
+    dexec("echo '/data 900000 870000' >/tmp/fake-df.map")
+    disk = device_by_id(helper("status"), "smart:sda")
+    assert alert_codes(disk) == {"fs_usage", "flash_pressure"}, disk
+    dexec("echo '{\"power_mode\":\"ACTIVE\"}' >/tmp/sat-response.json")
+    assert helper("status")["overall"]["device_count"] == 5
+    dexec("cp /tmp/smart_ssd.json /tmp/sat-response.json")
+    disk = device_by_id(helper("status"), "smart:sda")
+    assert disk["standby"] is False and disk["smart_passed"] is True, disk
+    dexec("rm /tmp/sat-response.json /tmp/fixture/sys/class/block/sda/device")
+
     # HDD filesystem usage (multi-partition) without flash pressure
     dexec("mkdir -p /tmp/fixture/proc")
     write_fixture("/sys/class/block/sda/queue/rotational", "1")

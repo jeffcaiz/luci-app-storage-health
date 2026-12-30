@@ -1400,7 +1400,18 @@ function add_smart_wear_alerts(dev, cfg) {
 			{ pct: pct, source: dev.wear_source, threshold: 55 });
 }
 
-function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
+// A power-mode-only response is a successful non-waking probe.
+function smart_result_kind(data) {
+	if (data == null)
+		return null;
+	if (data.smart_status != null || data.nvme_smart_health_information_log != null ||
+		(data.ata_smart_attributes != null && length(data.ata_smart_attributes.table) > 0))
+		return 'payload';
+	let pm = data.power_mode != null ? lc('' + data.power_mode) : '';
+	return (pm == 'standby' || pm == 'sleep' || pm == 'idle') ? pm : null;
+}
+
+function parse_smart_disk(nm, data, result_kind, cfg, state, nextBaseline) {
 	let devinfo = data.device != null ? data.device : {};
 	let nvme_log = data.nvme_smart_health_information_log != null ? data.nvme_smart_health_information_log : null;
 	let table = (data.ata_smart_attributes != null && data.ata_smart_attributes.table != null)
@@ -1489,6 +1500,31 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		note: null
 	};
 
+	let prev = (state.baseline != null && state.baseline.smart != null && exists(state.baseline.smart, nm))
+		? state.baseline.smart[nm] : null;
+
+	function finish_disk() {
+		if (flash_pct != null)
+			add_flash_pressure_alert(dev, flash_pct, cfg);
+		add_fs_usage_alerts(dev, cfg, fs_errors);
+		if (!dev.standby)
+			add_temp_alerts(dev, cfg);
+		finalize_device(dev);
+		return dev;
+	}
+
+	if (result_kind != 'payload') {
+		let power_mode = result_kind;
+		dev.standby = true;
+		dev.note_code = 'smart_standby';
+		dev.note_arg = power_mode;
+		dev.note = 'Disk is in ' + power_mode + ' state; skipped SMART read with -n standby to avoid waking it.';
+		// Keep the last measured counters for comparison after wake-up.
+		if (prev != null && nextBaseline != null)
+			nextBaseline.smart[nm] = prev;
+		return finish_disk();
+	}
+
 	if (data.temperature != null && data.temperature.current != null)
 		dev.temperature_c = int(data.temperature.current);
 	else if (nvme_log != null && nvme_log.temperature != null)
@@ -1498,19 +1534,6 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 	else if (nvme_log != null && nvme_log.power_on_hours != null)
 		dev.power_on_hours = int(nvme_log.power_on_hours);
 
-	let power_mode = data.power_mode != null ? lc('' + data.power_mode) : '';
-	let has_smart_payload = (data.smart_status != null) || (nvme_log != null) || (length(table) > 0);
-	if (!has_smart_payload && (power_mode == 'standby' || power_mode == 'sleep' || power_mode == 'idle')) {
-		dev.standby = true;
-		dev.note_code = 'smart_standby';
-		dev.note_arg = power_mode;
-		dev.note = 'Disk is in ' + power_mode + ' state; skipped SMART read with -n standby to avoid waking it.';
-		finalize_device(dev);
-		return dev;
-	}
-
-	let prev = (state.baseline != null && state.baseline.smart != null && exists(state.baseline.smart, nm))
-		? state.baseline.smart[nm] : null;
 	let next = {};
 
 	if (dev.smart_passed === false)
@@ -1666,12 +1689,7 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		nextBaseline.smart[nm] = next;
 	}
 
-	if (flash_pct != null)
-		add_flash_pressure_alert(dev, flash_pct, cfg);
-	add_fs_usage_alerts(dev, cfg, fs_errors);
-	add_temp_alerts(dev, cfg);
-	finalize_device(dev);
-	return dev;
+	return finish_disk();
 }
 
 function collect_smart(cfg, state, nextBaseline) {
@@ -1707,9 +1725,8 @@ function collect_smart(cfg, state, nextBaseline) {
 		if (r.output != null && trim(r.output) != '') {
 			try { data = json(r.output); } catch (e) { data = null; }
 		}
-		let has_payload = (data != null && (data.smart_status != null || data.nvme_smart_health_information_log != null ||
-			(data.ata_smart_attributes != null && data.ata_smart_attributes.table != null)));
-		if (!has_payload) {
+		let result_kind = smart_result_kind(data);
+		if (result_kind != 'payload') {
 			let real = fs.realpath(spath('/sys/class/block/' + nm + '/device'));
 			if (real != null && index(real, '/usb') >= 0) {
 				let r2 = run_cmd(shq(smartctl) + ' -j -n standby -d sat -a ' + shq(smart_devnode) + ' 2>/dev/null');
@@ -1717,19 +1734,16 @@ function collect_smart(cfg, state, nextBaseline) {
 				if (r2.output != null && trim(r2.output) != '') {
 					try { d2 = json(r2.output); } catch (e) { d2 = null; }
 				}
-				if (d2 != null && (d2.smart_status != null || d2.nvme_smart_health_information_log != null ||
-				    (d2.ata_smart_attributes != null && d2.ata_smart_attributes.table != null))) {
+				let sat_kind = smart_result_kind(d2);
+				if (sat_kind != null) {
+					result_kind = sat_kind;
 					data = d2;
-					has_payload = true;
 				}
 			}
 		}
-		if (data == null)
+		if (result_kind == null)
 			continue;
-		let pm = data.power_mode != null ? lc('' + data.power_mode) : '';
-		if (!has_payload && pm != 'standby' && pm != 'sleep' && pm != 'idle')
-			continue;
-		let dev = parse_smart_disk(nm, data, cfg, state, nextBaseline);
+		let dev = parse_smart_disk(nm, data, result_kind, cfg, state, nextBaseline);
 		if (dev != null)
 			out.devices[length(out.devices)] = dev;
 	}

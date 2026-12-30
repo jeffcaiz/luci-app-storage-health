@@ -89,7 +89,7 @@ All polling is read-only. Alert state is kept in `/tmp`; no flash writes are per
 
 - Enabled automatically when `/usr/sbin/smartctl` (package `smartmontools`) is present.
 - Without `smartmontools`, no error is shown; the status page displays a hint when eligible disks are detected.
-- Standby disks are skipped with `smartctl -n standby` to avoid spin-up; USB-SATA retries with `-d sat`; USB-NVMe support depends on smartctl bridge drivers.
+- Both the initial SMART probe and the USB-SATA retry with `-d sat` use `-n standby` to avoid spin-up. If either reports standby, sleep or idle without SMART data, the disk remains listed and counted with SMART status **Skipped (standby)**. Filesystem usage and space pressure checks continue. USB-NVMe support depends on smartctl bridge drivers.
 - NVMe fields: `percentage_used`, `critical_warning`, `media_errors`, available spare, temperature, data written, power-on time, unsafe shutdowns.
 - SATA fields: `smart_status`, reallocated/pending/uncorrectable/reported sectors, UDMA CRC errors, temperature, power-on time, total written, and recognized vendor wear attributes (`SSD_Life_Left`, `Media_Wearout`, etc.).
 - SCSI/SAS disks are reported through the same `/dev/sd*` path and labeled `SCSI/SAS SSD` or `SCSI/SAS HDD` when `smartctl` reports the SCSI protocol.
