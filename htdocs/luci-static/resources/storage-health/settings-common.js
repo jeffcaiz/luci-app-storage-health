@@ -203,80 +203,87 @@ return baseclass.extend({
 		s = m.section(form.NamedSection, 'main', 'storage-health');
 
 		if (tab === 'devices') {
-			ss = subsection('__life__', _('Life Thresholds'), '');
+			ss = subsection('__life__', _('Life Thresholds'),
+				_('Warning and critical thresholds for eMMC Life Time and NAND wear percentages. Reaching a threshold triggers the corresponding alert; the critical threshold should be higher than the warning threshold.'));
 
 			o = ss.option(form.Value, 'warn_percent', _('Warning threshold (%)'));
 			o.default = '75';
 			o.datatype = 'range(1,99)';
 			o.rmempty = false;
-			o.description = _('Triggers a warning when eMMC Life Time percentage or NAND wear percentage reaches this value.');
 
 			o = ss.option(form.Value, 'crit_percent', _('Critical threshold (%)'));
 			o.default = '95';
 			o.datatype = 'range(1,100)';
 			o.rmempty = false;
-			o.description = _('Triggers a critical alert at this percentage; should be higher than the warning threshold.');
 
-			ss = subsection('__usage__', _('Usage Thresholds'), '');
+			ss = subsection('__flash__', _('Flash Space Pressure Thresholds'),
+				_('Warning and critical thresholds for total used space on an eMMC or SSD. Keeping enough free headroom helps flash garbage collection and wear leveling. The critical threshold should be higher than the warning threshold.'));
 
-			o = ss.option(form.Value, 'usage_warn_percent', _('Usage warning threshold (%)'));
+			o = ss.option(form.Value, 'flash_warn_percent', _('Warning threshold (%)'));
+			o.default = '80';
+			o.datatype = 'range(1,99)';
+			o.rmempty = false;
+
+			o = ss.option(form.Value, 'flash_crit_percent', _('Critical threshold (%)'));
+			o.default = '90';
+			o.datatype = 'range(1,100)';
+			o.rmempty = false;
+
+			ss = subsection('__usage__', _('Filesystem Usage Thresholds'),
+				_('Warning and critical thresholds for filesystem and volume usage. If any writable filesystem or UBI volume reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold.'));
+
+			o = ss.option(form.Value, 'usage_warn_percent', _('Warning threshold (%)'));
 			o.default = '85';
 			o.datatype = 'range(1,99)';
 			o.rmempty = false;
-			o.description = _('Triggers a warning when eMMC, UBI volume, or SSD filesystem usage reaches this percentage.');
 
-			o = ss.option(form.Value, 'usage_crit_percent', _('Usage critical threshold (%)'));
+			o = ss.option(form.Value, 'usage_crit_percent', _('Critical threshold (%)'));
 			o.default = '95';
 			o.datatype = 'range(1,100)';
 			o.rmempty = false;
-			o.description = _('Triggers a critical alert at this usage percentage; should be higher than the warning threshold. HDDs are not checked for usage.');
 
-			ss = subsection('__temperature__', _('Temperature Thresholds'), '');
+			ss = subsection('__temperature__', _('Temperature Thresholds'),
+				_('Warning and critical thresholds for disks that report SMART temperature data. Reaching a threshold triggers the corresponding alert; the critical threshold should be higher than the warning threshold. eMMC and NAND do not expose temperature data here.'));
 
-			o = ss.option(form.Value, 'temp_warn_c', _('Temperature warning threshold (°C)'));
+			o = ss.option(form.Value, 'temp_warn_c', _('Warning threshold (°C)'));
 			o.default = '60';
 			o.datatype = 'range(0,150)';
 			o.rmempty = false;
-			o.description = _('Triggers a warning when a SMART disk temperature reaches this value.');
 
-			o = ss.option(form.Value, 'temp_crit_c', _('Temperature critical threshold (°C)'));
+			o = ss.option(form.Value, 'temp_crit_c', _('Critical threshold (°C)'));
 			o.default = '75';
 			o.datatype = 'range(1,150)';
 			o.rmempty = false;
-			o.description = _('Triggers a critical alert at this temperature; should be higher than the warning threshold. eMMC/NAND do not expose a temperature sensor here.');
 
 			ss = subsection('__nand__', _('NAND / UBI Thresholds'),
-				_('Rated P/E cycles and bad-block ratio thresholds for NAND and UBI devices.'));
+				_('Rated NAND P/E cycles and bad-block ratio thresholds for NAND and UBI devices. Set the datasheet P/E cycle rating to convert max_ec into a wear percentage; 0 disables the conversion. The bad-block ratio is calculated from bad blocks over total erase blocks; an exhausted UBI bad-block reserve also triggers a critical alert.'));
 
-			o = ss.option(form.Value, 'nand_pe_cycles', _('NAND rated P/E cycles'));
+			o = ss.option(form.Value, 'nand_pe_cycles', _('Rated P/E cycles'));
 			o.default = '0';
 			o.datatype = 'uinteger';
 			o.rmempty = false;
-			o.description = _('0 disables wear percentage conversion. Enter the flash datasheet P/E cycle rating to calculate wear from max_ec.');
 
-			o = ss.option(form.Value, 'nand_bad_ratio_warn', _('NAND/UBI bad block warning ratio (%)'));
+			o = ss.option(form.Value, 'nand_bad_ratio_warn', _('Bad block ratio warning threshold (%)'));
 			o.default = '2';
 			o.datatype = 'range(0,100)';
 			o.rmempty = false;
 
-			o = ss.option(form.Value, 'nand_bad_ratio_crit', _('NAND/UBI bad block critical ratio (%)'));
+			o = ss.option(form.Value, 'nand_bad_ratio_crit', _('Bad block ratio critical threshold (%)'));
 			o.default = '5';
 			o.datatype = 'range(0,100)';
 			o.rmempty = false;
-			o.description = _('Based on bad blocks as a percentage of total erase blocks. Exhausted UBI bad block reserve also triggers a critical alert.');
 		}
 		else if (tab === 'alert') {
-			ss = subsection('__behavior__', _('Alert Behavior'), '');
+			ss = subsection('__behavior__', _('Alert Behavior'),
+				_('Repeated-alert and recovery notification behavior. The repeat interval is the minimum time before resending the same active alert; recovery notification sends one message when alerts return to normal.'));
 
 			o = ss.option(form.Value, 'repeat_interval', _('Repeat notification interval (seconds)'));
 			o.default = '86400';
 			o.datatype = 'range(60,2592000)';
 			o.rmempty = false;
-			o.description = _('Minimum interval before resending the same active alert, to avoid notification spam.');
 
 			o = ss.option(form.Flag, 'notify_recovery', _('Notify on recovery'));
 			o.default = '1';
-			o.description = _('Send one recovery notification when alerts return to normal.');
 
 			o = s.option(form.SectionValue, '__channels__', form.GridSection,
 				'channel', _('Notification Channels'), _('Configure one or more notification channels. Disabled channels are not used.'));
@@ -374,17 +381,16 @@ return baseclass.extend({
 			o.description = _('Executed on alerts with arguments: level, message, and path to the full JSON file.');
 		}
 		else if (tab === 'monitor') {
-			ss = subsection('__service__', _('Background Service'), '');
+			ss = subsection('__service__', _('Background Service'),
+				_('Enable the background monitoring service and set its check interval. The default is 3600 seconds (1 hour); when disabled, the service does not start but the status page and Test remain available. Polling only reads kernel interfaces and does not write to flash.'));
 
 			o = ss.option(form.Flag, 'enabled', _('Enable background monitoring and alerts'));
 			o.default = '1';
-			o.description = _('When disabled, the background service does not start; the status page and Test remain available.');
 
 			o = ss.option(form.Value, 'interval', _('Check interval (seconds)'));
 			o.default = '3600';
 			o.datatype = 'range(60,86400)';
 			o.rmempty = false;
-			o.description = _('Default 3600 seconds (1 hour). Polling only reads kernel interfaces and does not write to flash.');
 
 			ss = subsection('__test__', _('Test'),
 				_('Run one complete check now using the saved configuration, including threshold evaluation and real notification delivery. Unsaved changes are not used; save and apply first.'));

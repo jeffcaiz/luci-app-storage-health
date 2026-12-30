@@ -210,9 +210,6 @@ msgstr "未知设备"
 msgid "EXT_CSD rev %s"
 msgstr "EXT_CSD rev %s"
 
-msgid "Space usage: %s / %s"
-msgstr "空间使用：%s / %s"
-
 msgid "Pre EOL Status"
 msgstr "Pre EOL 状态"
 
@@ -285,44 +282,17 @@ msgstr "启用后台监控与告警"
 msgid "Check interval (seconds)"
 msgstr "检查间隔（秒）"
 
-msgid "Default 3600 seconds (1 hour). Polling only reads kernel interfaces and does not write to flash."
-msgstr "默认 3600 秒（1 小时）。采样只读取内核接口，不写闪存。"
-
 msgid "Warning threshold (%)"
 msgstr "警告阈值（%）"
 
-msgid "Triggers a warning when eMMC Life Time percentage or NAND wear percentage reaches this value."
-msgstr "eMMC Life Time 百分比或 NAND 磨损百分比达到该值时触发警告告警。"
-
 msgid "Critical threshold (%)"
 msgstr "危险阈值（%）"
-
-msgid "Triggers a critical alert at this percentage; should be higher than the warning threshold."
-msgstr "达到该百分比时触发危险告警，应高于警告阈值。"
-
-msgid "0 disables wear percentage conversion. Enter the flash datasheet P/E cycle rating to calculate wear from max_ec."
-msgstr "0 表示不换算磨损百分比。填写闪存数据手册的 P/E 次数后，按 max_ec / P/E 计算磨损百分比。"
-
-msgid "NAND/UBI bad block warning ratio (%)"
-msgstr "NAND/UBI 坏块占比警告阈值（%）"
-
-msgid "NAND/UBI bad block critical ratio (%)"
-msgstr "NAND/UBI 坏块占比危险阈值（%）"
-
-msgid "Based on bad blocks as a percentage of total erase blocks. Exhausted UBI bad block reserve also triggers a critical alert."
-msgstr "按坏块占全部擦除块比例判断；UBI 坏块储备耗尽时也会触发危险告警。"
-
-msgid "Minimum interval before resending the same active alert, to avoid notification spam."
-msgstr "同一告警持续存在时重复发送的最小间隔，避免频繁打扰。"
 
 msgid "Webhook URL"
 msgstr "Webhook URL"
 
 msgid "Notify on recovery"
 msgstr "恢复正常时通知"
-
-msgid "Send one recovery notification when alerts return to normal."
-msgstr "从警告/危险恢复为正常时发送一次恢复通知。"
 
 msgid "Critical Warning"
 msgstr "关键警告"
@@ -450,30 +420,6 @@ msgstr "未识别到固件磨损属性（HDD 常见）；仍会持续监控 SMAR
 msgid "MTD/NOR does not expose a wear counter, so no burn percentage can be calculated; bad blocks and ECC errors are monitored instead."
 msgstr "MTD/NOR 不提供磨损计数，无法计算寿命燃尽百分比；改为监控坏块和 ECC 错误。"
 
-msgid "Usage warning threshold (%)"
-msgstr "使用率警告阈值（%）"
-
-msgid "Triggers a warning when eMMC, UBI volume, or SSD filesystem usage reaches this percentage."
-msgstr "当 eMMC、UBI 卷或 SSD 文件系统使用率达到此百分比时触发警告。"
-
-msgid "Usage critical threshold (%)"
-msgstr "使用率危险阈值（%）"
-
-msgid "Triggers a critical alert at this usage percentage; should be higher than the warning threshold. HDDs are not checked for usage."
-msgstr "使用率达到此百分比时触发危险告警；应高于警告阈值。HDD 不检查使用率。"
-
-msgid "Temperature warning threshold (°C)"
-msgstr "温度警告阈值（°C）"
-
-msgid "Triggers a warning when a SMART disk temperature reaches this value."
-msgstr "当 SMART 磁盘温度达到此值时触发警告。"
-
-msgid "Temperature critical threshold (°C)"
-msgstr "温度危险阈值（°C）"
-
-msgid "Triggers a critical alert at this temperature; should be higher than the warning threshold. eMMC/NAND do not expose a temperature sensor here."
-msgstr "温度达到此值时触发危险告警；应高于警告阈值。eMMC/NAND 此处没有温度传感器。"
-
 msgid "UBI bad block ratio %s (%s/%s), reached %s threshold %s%%"
 msgstr "UBI 坏块占比 %s（%s/%s），达到%s阈值 %s%%"
 
@@ -492,14 +438,8 @@ msgstr "SMART 已用寿命百分比 %s%s"
 msgid "SMART used life %s%s, reached %s threshold %s%%"
 msgstr "SMART 已用寿命百分比 %s%s，达到%s阈值 %s%%"
 
-msgid "eMMC usage %s reached %s threshold %s%%"
-msgstr "eMMC 使用率 %s，达到%s阈值 %s%%"
-
 msgid "UBI volume %s usage %s reached %s threshold %s%%"
 msgstr "UBI 卷 %s 使用率 %s，达到%s阈值 %s%%"
-
-msgid "Disk usage %s reached %s threshold %s%%"
-msgstr "磁盘使用率 %s，达到%s阈值 %s%%"
 
 msgid "SMART temperature %s°C reached %s threshold %s°C"
 msgstr "SMART 温度 %s°C，达到%s阈值 %s°C"
@@ -509,9 +449,6 @@ msgstr "使用率：%s"
 
 msgid "Used: %s"
 msgstr "已用：%s"
-
-msgid "Usage"
-msgstr "使用率"
 
 msgid "Read-only"
 msgstr "只读"
@@ -597,9 +534,6 @@ msgstr "未找到通知渠道。请先保存并应用配置。"
 msgid "Parameters"
 msgstr "参数"
 
-msgid "Rated P/E cycles and bad-block ratio thresholds for NAND and UBI devices."
-msgstr "NAND 与 UBI 设备的额定 P/E 次数和坏块占比阈值。"
-
 msgid "Temperature Thresholds"
 msgstr "温度阈值"
 
@@ -614,9 +548,6 @@ msgstr "测试通知发送成功。"
 
 msgid "Type"
 msgstr "类型"
-
-msgid "Usage Thresholds"
-msgstr "使用率阈值"
 
 msgid "Status"
 msgstr "状态"
@@ -672,17 +603,11 @@ msgstr "告警数量"
 msgid "Repeat notification interval (seconds)"
 msgstr "重复通知间隔（秒）"
 
-msgid "When disabled, the background service does not start; the status page and Test remain available."
-msgstr "关闭后不会启动后台服务，仍可查看状态页并使用测试。"
-
 msgid "Token configured"
 msgstr "Token 已配置"
 
 msgid "Token missing"
 msgstr "Token 未配置"
-
-msgid "NAND rated P/E cycles"
-msgstr "NAND 额定 P/E 次数"
 
 msgid "Check completed: alerts required, but no notification channels are enabled; no notification was sent."
 msgstr "检查完成：发现需要告警的问题，但没有启用的通知渠道，未发送通知。"
@@ -692,3 +617,66 @@ msgstr "设备"
 
 msgid "Executed on alerts with arguments: level, message, and path to the full JSON file."
 msgstr "告警时执行，参数依次为：告警级别、消息、包含完整 JSON 的文件路径。"
+
+msgid "Filesystem %s (%s) usage %s reached %s threshold %s%%"
+msgstr "文件系统 %s（%s）使用率 %s 达到%s阈值 %s%%"
+
+msgid "Filesystem Usage"
+msgstr "文件系统使用率"
+
+msgid "Filesystem Usage Thresholds"
+msgstr "文件系统使用率阈值"
+
+msgid "Filesystems"
+msgstr "文件系统"
+
+msgid "Flash Space Pressure"
+msgstr "闪存空间压力"
+
+msgid "Flash Space Pressure Thresholds"
+msgstr "闪存空间压力阈值"
+
+msgid "Flash space pressure %s reached %s threshold %s%%"
+msgstr "闪存空间压力 %s 达到%s阈值 %s%%"
+
+msgid "Flash space pressure: %s"
+msgstr "闪存空间压力：%s"
+
+msgid "Flash space pressure: %s (%s / %s)"
+msgstr "闪存空间压力：%s（%s / %s）"
+
+msgid "Warning and critical thresholds for eMMC Life Time and NAND wear percentages. Reaching a threshold triggers the corresponding alert; the critical threshold should be higher than the warning threshold."
+msgstr "用于 eMMC Life Time 与 NAND 磨损百分比的警告和危险阈值。达到阈值会触发对应级别的告警；危险阈值应高于警告阈值。"
+
+msgid "Warning and critical thresholds for total used space on an eMMC or SSD. Keeping enough free headroom helps flash garbage collection and wear leveling. The critical threshold should be higher than the warning threshold."
+msgstr "用于 eMMC 或 SSD 整盘已用空间占比的警告和危险阈值。保留足够的空闲余量有助于闪存垃圾回收与磨损均衡；危险阈值应高于警告阈值。"
+
+msgid "Warning and critical thresholds for filesystem and volume usage. If any writable filesystem or UBI volume reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold."
+msgstr "用于文件系统和卷使用率的警告与危险阈值。任意一个可写的文件系统或 UBI 卷达到阈值时，会触发对应级别的告警；只读的固件或系统分区不计入。危险阈值应高于警告阈值。"
+
+msgid "Warning and critical thresholds for disks that report SMART temperature data. Reaching a threshold triggers the corresponding alert; the critical threshold should be higher than the warning threshold. eMMC and NAND do not expose temperature data here."
+msgstr "用于上报 SMART 温度数据的磁盘的警告和危险阈值。达到阈值会触发对应级别的告警；危险阈值应高于警告阈值。eMMC 和 NAND 此处不提供温度数据。"
+
+msgid "Rated NAND P/E cycles and bad-block ratio thresholds for NAND and UBI devices. Set the datasheet P/E cycle rating to convert max_ec into a wear percentage; 0 disables the conversion. The bad-block ratio is calculated from bad blocks over total erase blocks; an exhausted UBI bad-block reserve also triggers a critical alert."
+msgstr "用于 NAND 与 UBI 设备的额定 P/E 次数和坏块占比阈值。填写闪存数据手册的 P/E 次数后，可将 max_ec 换算为磨损百分比；填 0 则关闭换算。坏块占比按坏块占全部擦除块的比例计算；UBI 坏块储备耗尽也会触发危险告警。"
+
+msgid "Repeated-alert and recovery notification behavior. The repeat interval is the minimum time before resending the same active alert; recovery notification sends one message when alerts return to normal."
+msgstr "重复告警与恢复通知行为。重复通知间隔是同一告警持续存在时再次发送的最小间隔；恢复正常时通知会在告警解除后发送一次恢复消息。"
+
+msgid "Enable the background monitoring service and set its check interval. The default is 3600 seconds (1 hour); when disabled, the service does not start but the status page and Test remain available. Polling only reads kernel interfaces and does not write to flash."
+msgstr "启用后台监控服务并设置检查间隔。默认 3600 秒（1 小时）；关闭后不会启动后台服务，仍可查看状态页并使用测试。采样只读取内核接口，不写闪存。"
+
+msgid "Warning threshold (°C)"
+msgstr "警告阈值（°C）"
+
+msgid "Critical threshold (°C)"
+msgstr "危险阈值（°C）"
+
+msgid "Rated P/E cycles"
+msgstr "额定 P/E 次数"
+
+msgid "Bad block ratio warning threshold (%)"
+msgstr "坏块占比警告阈值（%）"
+
+msgid "Bad block ratio critical threshold (%)"
+msgstr "坏块占比危险阈值（%）"

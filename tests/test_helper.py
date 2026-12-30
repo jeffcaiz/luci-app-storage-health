@@ -202,15 +202,42 @@ chmod +x /tmp/notify.sh""")
     data = helper("status")
     assert "mtd_ecc_failure" in alert_codes(data), alert_codes(data)
 
-    # eMMC filesystem usage threshold
+    # Per-filesystem usage and flash space pressure on eMMC
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
     dexec("mkdir -p /tmp/fixture/proc")
-    write_fixture("/proc/mounts", "/dev/mmcblk0p1 / ext4 rw 0 0")
-    write_fixture("/sys/class/block/mmcblk0/size", "10000")
+    dexec("mv /bin/df /bin/df.real")
+    dexec("""cat >/bin/df <<'SH'
+#!/bin/sh
+mp=""
+for arg in "$@"; do mp="$arg"; done
+while read m t u; do
+	if [ "$m" = "$mp" ]; then
+		printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+		printf 'fake %s %s %s 0%% %s\n' "$t" "$u" "$((t-u))" "$mp"
+		exit 0
+	fi
+done </tmp/fake-df.map
+exit 1
+SH
+chmod +x /bin/df""")
+    write_fixture("/proc/mounts",
+        "/dev/mmcblk0p1 / ext4 rw 0 0\n"
+        "/dev/mmcblk0p2 /data ext4 rw 0 0\n"
+        "/dev/mmcblk0p3 /rom squashfs ro 0 0")
+    write_fixture("/sys/class/block/mmcblk0/size", "2097152")
+    dexec("cat >/tmp/fake-df.map <<'EOF'\n/ 500000 450000\n/data 500000 480000\n/rom 100000 100000\nEOF")
     data = helper("status")
-    assert "emmc_usage" in alert_codes(data), alert_codes(data)
+    codes = alert_codes(data)
+    assert "fs_usage" in codes and "flash_pressure" in codes, codes
     emmc = device_by_id(data, "emmc:mmcblk0")
-    assert emmc["usage_percent"] is not None and emmc["usage_percent"] >= 85
+    assert emmc["fs_usage_percent"] == 96.0, emmc
+    assert emmc["fs_usage_mountpoint"] == "/data", emmc
+    assert len(emmc["filesystems"]) == 2, emmc["filesystems"]
+    assert emmc["flash_pressure_percent"] > 80, emmc["flash_pressure_percent"]
+    fs_alerts = [a for a in emmc["alerts"] if a["code"] == "fs_usage"]
+    assert sorted(a["level"] for a in fs_alerts) == ["critical", "warning"], fs_alerts
+    fp_alerts = [a for a in emmc["alerts"] if a["code"] == "flash_pressure"]
+    assert len(fp_alerts) == 1 and fp_alerts[0]["level"] == "warning", fp_alerts
 
     # UBI volume usage threshold
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
@@ -454,6 +481,24 @@ chmod +x /usr/bin/wget""")
     nvme = device_by_id(data, "smart:nvme0n1")
     assert nvme["temperature_c"] == 78
     dexec("mv /tmp/smart_nvme.orig.json /tmp/smart_nvme.json")
+
+    # HDD filesystem usage (multi-partition) without flash pressure
+    dexec("mkdir -p /tmp/fixture/proc")
+    write_fixture("/sys/class/block/sda/queue/rotational", "1")
+    write_fixture("/proc/mounts",
+        "/dev/sda1 /hdd1 ext4 rw 0 0\n"
+        "/dev/sda2 /hdd2 ext4 rw 0 0")
+    dexec("cat >/tmp/fake-df.map <<'EOF'\n/hdd1 1000000 600000\n/hdd2 1000000 960000\nEOF")
+    data = helper("status")
+    hdd = device_by_id(data, "smart:sda")
+    assert hdd["kind"] == "hdd", hdd
+    assert len(hdd["filesystems"]) == 2, hdd["filesystems"]
+    assert hdd["fs_usage_percent"] == 96.0, hdd
+    assert hdd["fs_usage_mountpoint"] == "/hdd2", hdd
+    assert hdd["flash_pressure_percent"] is None, hdd
+    hdd_codes = alert_codes(hdd)
+    assert "fs_usage" in hdd_codes and "flash_pressure" not in hdd_codes, hdd_codes
+    dexec("mv /bin/df.real /bin/df")
 
     print("helper tests PASS")
 

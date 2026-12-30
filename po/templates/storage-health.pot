@@ -210,9 +210,6 @@ msgstr ""
 msgid "EXT_CSD rev %s"
 msgstr ""
 
-msgid "Space usage: %s / %s"
-msgstr ""
-
 msgid "Pre EOL Status"
 msgstr ""
 
@@ -285,43 +282,16 @@ msgstr ""
 msgid "Check interval (seconds)"
 msgstr ""
 
-msgid "Default 3600 seconds (1 hour). Polling only reads kernel interfaces and does not write to flash."
-msgstr ""
-
 msgid "Warning threshold (%)"
 msgstr ""
 
-msgid "Triggers a warning when eMMC Life Time percentage or NAND wear percentage reaches this value."
-msgstr ""
-
 msgid "Critical threshold (%)"
-msgstr ""
-
-msgid "Triggers a critical alert at this percentage; should be higher than the warning threshold."
-msgstr ""
-
-msgid "0 disables wear percentage conversion. Enter the flash datasheet P/E cycle rating to calculate wear from max_ec."
-msgstr ""
-
-msgid "NAND/UBI bad block warning ratio (%)"
-msgstr ""
-
-msgid "NAND/UBI bad block critical ratio (%)"
-msgstr ""
-
-msgid "Based on bad blocks as a percentage of total erase blocks. Exhausted UBI bad block reserve also triggers a critical alert."
-msgstr ""
-
-msgid "Minimum interval before resending the same active alert, to avoid notification spam."
 msgstr ""
 
 msgid "Webhook URL"
 msgstr ""
 
 msgid "Notify on recovery"
-msgstr ""
-
-msgid "Send one recovery notification when alerts return to normal."
 msgstr ""
 
 msgid "Critical Warning"
@@ -450,30 +420,6 @@ msgstr ""
 msgid "MTD/NOR does not expose a wear counter, so no burn percentage can be calculated; bad blocks and ECC errors are monitored instead."
 msgstr ""
 
-msgid "Usage warning threshold (%)"
-msgstr ""
-
-msgid "Triggers a warning when eMMC, UBI volume, or SSD filesystem usage reaches this percentage."
-msgstr ""
-
-msgid "Usage critical threshold (%)"
-msgstr ""
-
-msgid "Triggers a critical alert at this usage percentage; should be higher than the warning threshold. HDDs are not checked for usage."
-msgstr ""
-
-msgid "Temperature warning threshold (°C)"
-msgstr ""
-
-msgid "Triggers a warning when a SMART disk temperature reaches this value."
-msgstr ""
-
-msgid "Temperature critical threshold (°C)"
-msgstr ""
-
-msgid "Triggers a critical alert at this temperature; should be higher than the warning threshold. eMMC/NAND do not expose a temperature sensor here."
-msgstr ""
-
 msgid "UBI bad block ratio %s (%s/%s), reached %s threshold %s%%"
 msgstr ""
 
@@ -492,13 +438,7 @@ msgstr ""
 msgid "SMART used life %s%s, reached %s threshold %s%%"
 msgstr ""
 
-msgid "eMMC usage %s reached %s threshold %s%%"
-msgstr ""
-
 msgid "UBI volume %s usage %s reached %s threshold %s%%"
-msgstr ""
-
-msgid "Disk usage %s reached %s threshold %s%%"
 msgstr ""
 
 msgid "SMART temperature %s°C reached %s threshold %s°C"
@@ -508,9 +448,6 @@ msgid "Usage: %s"
 msgstr ""
 
 msgid "Used: %s"
-msgstr ""
-
-msgid "Usage"
 msgstr ""
 
 msgid "Read-only"
@@ -597,9 +534,6 @@ msgstr ""
 msgid "Parameters"
 msgstr ""
 
-msgid "Rated P/E cycles and bad-block ratio thresholds for NAND and UBI devices."
-msgstr ""
-
 msgid "Temperature Thresholds"
 msgstr ""
 
@@ -616,9 +550,6 @@ msgid "Testing..."
 msgstr ""
 
 msgid "Type"
-msgstr ""
-
-msgid "Usage Thresholds"
 msgstr ""
 
 msgid "Status"
@@ -669,16 +600,10 @@ msgstr ""
 msgid "Repeat notification interval (seconds)"
 msgstr ""
 
-msgid "When disabled, the background service does not start; the status page and Test remain available."
-msgstr ""
-
 msgid "Token configured"
 msgstr ""
 
 msgid "Token missing"
-msgstr ""
-
-msgid "NAND rated P/E cycles"
 msgstr ""
 
 msgid "Check completed: alerts required, but no notification channels are enabled; no notification was sent."
@@ -688,4 +613,67 @@ msgid "Devices"
 msgstr ""
 
 msgid "Executed on alerts with arguments: level, message, and path to the full JSON file."
+msgstr ""
+
+msgid "Filesystem %s (%s) usage %s reached %s threshold %s%%"
+msgstr ""
+
+msgid "Filesystem Usage"
+msgstr ""
+
+msgid "Filesystem Usage Thresholds"
+msgstr ""
+
+msgid "Filesystems"
+msgstr ""
+
+msgid "Flash Space Pressure"
+msgstr ""
+
+msgid "Flash Space Pressure Thresholds"
+msgstr ""
+
+msgid "Flash space pressure %s reached %s threshold %s%%"
+msgstr ""
+
+msgid "Flash space pressure: %s"
+msgstr ""
+
+msgid "Flash space pressure: %s (%s / %s)"
+msgstr ""
+
+msgid "Warning and critical thresholds for eMMC Life Time and NAND wear percentages. Reaching a threshold triggers the corresponding alert; the critical threshold should be higher than the warning threshold."
+msgstr ""
+
+msgid "Warning and critical thresholds for total used space on an eMMC or SSD. Keeping enough free headroom helps flash garbage collection and wear leveling. The critical threshold should be higher than the warning threshold."
+msgstr ""
+
+msgid "Warning and critical thresholds for filesystem and volume usage. If any writable filesystem or UBI volume reaches a threshold, the corresponding alert is triggered; read-only firmware or system partitions are not counted. The critical threshold should be higher than the warning threshold."
+msgstr ""
+
+msgid "Warning and critical thresholds for disks that report SMART temperature data. Reaching a threshold triggers the corresponding alert; the critical threshold should be higher than the warning threshold. eMMC and NAND do not expose temperature data here."
+msgstr ""
+
+msgid "Rated NAND P/E cycles and bad-block ratio thresholds for NAND and UBI devices. Set the datasheet P/E cycle rating to convert max_ec into a wear percentage; 0 disables the conversion. The bad-block ratio is calculated from bad blocks over total erase blocks; an exhausted UBI bad-block reserve also triggers a critical alert."
+msgstr ""
+
+msgid "Repeated-alert and recovery notification behavior. The repeat interval is the minimum time before resending the same active alert; recovery notification sends one message when alerts return to normal."
+msgstr ""
+
+msgid "Enable the background monitoring service and set its check interval. The default is 3600 seconds (1 hour); when disabled, the service does not start but the status page and Test remain available. Polling only reads kernel interfaces and does not write to flash."
+msgstr ""
+
+msgid "Warning threshold (°C)"
+msgstr ""
+
+msgid "Critical threshold (°C)"
+msgstr ""
+
+msgid "Rated P/E cycles"
+msgstr ""
+
+msgid "Bad block ratio warning threshold (%)"
+msgstr ""
+
+msgid "Bad block ratio critical threshold (%)"
 msgstr ""

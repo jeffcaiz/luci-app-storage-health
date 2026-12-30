@@ -295,14 +295,14 @@ function alertText(a, fallbackDevice) {
 		return _('NVMe Critical Warning: %s').format(criticalWarningText(p.cw));
 	case 'smart_spare':
 		return _('NVMe available spare %s%% is below threshold %s%%').format(p.spare, p.threshold);
-	case 'emmc_usage':
-		return _('eMMC usage %s reached %s threshold %s%%').format(
-			fmtPct(p.percent, 1), levelLabel(a.level), p.threshold);
+	case 'fs_usage':
+		return _('Filesystem %s (%s) usage %s reached %s threshold %s%%').format(
+			p.mountpoint || '', p.source || '', fmtPct(p.percent, 1), levelLabel(a.level), p.threshold);
 	case 'ubi_vol_usage':
 		return _('UBI volume %s usage %s reached %s threshold %s%%').format(
 			p.volume || '', fmtPct(p.percent, 1), levelLabel(a.level), p.threshold);
-	case 'smart_usage':
-		return _('Disk usage %s reached %s threshold %s%%').format(
+	case 'flash_pressure':
+		return _('Flash space pressure %s reached %s threshold %s%%').format(
 			fmtPct(p.percent, 1), levelLabel(a.level), p.threshold);
 	case 'smart_temp':
 		return _('SMART temperature %s°C reached %s threshold %s°C').format(
@@ -623,8 +623,11 @@ return view.extend({
 			lines.push(_('Model: %s').format(val(dev.model)));
 			lines.push(_('MID: %s').format(val(dev.mid)));
 			lines.push(_('Capacity: %s').format(val(dev.capacity)));
-			lines.push(_('Space usage: %s / %s').format(val(dev.used), val(dev.usable)));
-			lines.push(_('Usage: %s').format(dev.usage_percent == null ? '—' : fmtPct(dev.usage_percent, 1)));
+			lines.push(_('Flash space pressure: %s (%s / %s)').format(
+				dev.flash_pressure_percent == null ? '—' : fmtPct(dev.flash_pressure_percent, 1),
+				val(dev.used), val(dev.usable)));
+			if (dev.filesystems && dev.filesystems.length)
+				lines.push(_('Filesystems') + ':\n' + this.filesystemRawLines(dev));
 			lines.push(_('MMC Standard: %s').format(val(dev.mmc_version)));
 			lines.push(_('EXT_CSD rev %s').format(val(dev.ext_csd_rev)));
 			lines.push(_('Raw: Life Time A %s / Life Time B %s / Pre EOL %s').format(
@@ -682,8 +685,10 @@ return view.extend({
 			lines.push(_('Usable: %s').format(val(dev.usable)));
 			if (dev.used && dev.used !== 'Unknown')
 				lines.push(_('Used: %s').format(dev.used));
-			if (dev.usage_percent != null)
-				lines.push(_('Usage: %s').format(fmtPct(dev.usage_percent, 1)));
+			if (dev.flash_pressure_percent != null)
+				lines.push(_('Flash space pressure: %s').format(fmtPct(dev.flash_pressure_percent, 1)));
+			if (dev.filesystems && dev.filesystems.length)
+				lines.push(_('Filesystems') + ':\n' + this.filesystemRawLines(dev));
 			lines.push(_('SMART Status: %s').format(smartStatusText(dev)));
 			if (dev.power_on_hours != null)
 				lines.push(_('Power-on Time: %s').format(_('%s hours').format(dev.power_on_hours)));
@@ -803,9 +808,12 @@ return view.extend({
 		else if (dev.pre_eol_code !== 1)
 			preEolNode = unknownSpan();
 		rows.push(this.metricRow(_('Pre EOL Status'), preEolNode));
-		rows.push(this.metricRow(_('Usage'),
-			dev.usage_percent == null ? '—' : fmtPct(dev.usage_percent, 1),
-			alertLevelFor(dev, ['emmc_usage'])));
+		rows.push(this.metricRow(_('Flash Space Pressure'),
+			dev.flash_pressure_percent == null ? '—' : fmtPct(dev.flash_pressure_percent, 1),
+			alertLevelFor(dev, ['flash_pressure'])));
+		rows.push(this.metricRow(_('Filesystem Usage'),
+			this.filesystemUsageText(dev),
+			alertLevelFor(dev, ['fs_usage'])));
 		return rows;
 	},
 
@@ -878,10 +886,13 @@ return view.extend({
 				alertLevelFor(dev, ['smart_crc'])));
 		}
 		if (dev.kind === 'nvme' || dev.kind === 'ssd') {
-			var usageText = dev.usage_percent == null ? '—' : fmtPct(dev.usage_percent, 1);
-			rows.push(this.metricRow(_('Usage'), usageText,
-				alertLevelFor(dev, ['smart_usage'])));
+			rows.push(this.metricRow(_('Flash Space Pressure'),
+				dev.flash_pressure_percent == null ? '—' : fmtPct(dev.flash_pressure_percent, 1),
+				alertLevelFor(dev, ['flash_pressure'])));
 		}
+		rows.push(this.metricRow(_('Filesystem Usage'),
+			this.filesystemUsageText(dev),
+			alertLevelFor(dev, ['fs_usage'])));
 		rows.push(this.metricRow(_('Temperature'),
 			dev.temperature_c == null ? '—' : _('%s °C').format(dev.temperature_c),
 			alertLevelFor(dev, ['smart_temp'])));
@@ -902,6 +913,27 @@ return view.extend({
 			: (dev.partitions && dev.partitions.length ? dev.partitions.length : 0);
 		rows.push(this.metricRow(_('Partitions'), String(partCount)));
 		return rows;
+	},
+
+	filesystemUsageText: function(dev) {
+		if (dev.fs_usage_percent == null)
+			return '—';
+		var text = fmtPct(dev.fs_usage_percent, 1);
+		if (dev.fs_usage_mountpoint)
+			text += ' (' + dev.fs_usage_mountpoint + ')';
+		return text;
+	},
+
+	filesystemRawLines: function(dev) {
+		var lines = [];
+		if (!dev.filesystems)
+			return '';
+		for (var i = 0; i < dev.filesystems.length; i++) {
+			var fs = dev.filesystems[i];
+			lines.push('  ' + fs.mountpoint + ' (' + fs.source + ') · ' + fmtPct(fs.percent, 1) +
+				' · ' + this.fmtBytes(fs.used_bytes) + ' / ' + this.fmtBytes(fs.total_bytes));
+		}
+		return lines.join('\n');
 	},
 
 	fmtBytes: function(bytes) {

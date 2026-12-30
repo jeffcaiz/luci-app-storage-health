@@ -32,13 +32,13 @@ The collector is storage-agnostic: onboard flash and traditional disks can appea
 
 | Storage type / combination | Card grouping | Data source / dependency | Key metrics | Alerts | Life Used Estimate |
 | --- | --- | --- | --- | --- | --- |
-| eMMC | One card per whole `/dev/mmcblkN` | sysfs; optional `mmc-utils` / debugfs | Life Time A/B, Pre EOL, filesystem usage, capacity, MMC version | Life thresholds, Pre EOL warning/critical, usage thresholds | Larger known Life Time A/B value (the worse die) |
+| eMMC | One card per whole `/dev/mmcblkN` | sysfs; optional `mmc-utils` / debugfs | Life Time A/B, Pre EOL, flash space pressure, per-filesystem usage, capacity, MMC version | Life thresholds, Pre EOL warning/critical, flash pressure thresholds, filesystem usage thresholds | Larger known Life Time A/B value (the worse die) |
 | NAND managed by UBI | One card per UBI device (e.g. `ubi0`) | `/sys/class/ubi`, attached MTD; built-in | Bad PEBs, bad-block reserve, `max_ec`, ECC errors, volumes | Reserve exhausted, read-only mode, corrupted volume, bad-block ratio/growth, wear (when `nand_pe_cycles` set), ECC errors/growth, volume usage | `max_ec` divided by configured `nand_pe_cycles`; unavailable if P/E cycles are not configured |
 | Raw NAND through MTD | NAND partitions not attached to UBI aggregate into one `NAND (MTD)` card | `/sys/class/mtd`; built-in | Bad blocks/ratio, uncorrectable ECC, partitions | Bad-block ratio/growth, ECC failure/growth | Not available (MTD exposes no wear counter) |
 | SPI NOR | NOR partitions aggregate into one `SPI NOR` card | `/sys/class/mtd`; built-in | Bad blocks/ratio, uncorrectable ECC, partitions | Bad-block ratio/growth, ECC failure/growth | Not available (NOR exposes no wear counter) |
-| NVMe SSD | One card per whole NVMe disk | `smartctl -j`; `smartmontools` optional | SMART status, `percentage_used`, temperature, media errors, spare/critical warning, filesystem usage | SMART failed, wear thresholds, Critical Warning, available spare, media errors/growth, temperature, usage thresholds | `percentage_used` |
-| SATA / SCSI / SAS SSD | One card per whole `/dev/sd*` SSD | `smartctl -j`; `smartmontools` optional; USB-SATA retries `-d sat` | SMART status, temperature, vendor wear attribute, sector errors, CRC, filesystem usage | SMART failed, wear thresholds, sector errors/growth, CRC, temperature, usage thresholds | Recognized firmware wear attribute (e.g. `SSD_Life_Left`, `Media_Wearout`) |
-| SATA / SCSI / SAS HDD | One card per whole `/dev/sd*` rotational disk | `smartctl -j`; `smartmontools` optional | SMART status, temperature, sector errors, CRC | SMART failed, sector errors/growth, CRC, temperature | Usually unavailable unless firmware exposes a wear attribute |
+| NVMe SSD | One card per whole NVMe disk | `smartctl -j`; `smartmontools` optional | SMART status, `percentage_used`, temperature, media errors, spare/critical warning, flash space pressure, per-filesystem usage | SMART failed, wear thresholds, Critical Warning, available spare, media errors/growth, temperature, flash pressure thresholds, filesystem usage thresholds | `percentage_used` |
+| SATA / SCSI / SAS SSD | One card per whole `/dev/sd*` SSD | `smartctl -j`; `smartmontools` optional; USB-SATA retries `-d sat` | SMART status, temperature, vendor wear attribute, sector errors, CRC, flash space pressure, per-filesystem usage | SMART failed, wear thresholds, sector errors/growth, CRC, temperature, flash pressure thresholds, filesystem usage thresholds | Recognized firmware wear attribute (e.g. `SSD_Life_Left`, `Media_Wearout`) |
+| SATA / SCSI / SAS HDD | One card per whole `/dev/sd*` rotational disk | `smartctl -j`; `smartmontools` optional | SMART status, temperature, sector errors, CRC, per-filesystem usage | SMART failed, sector errors/growth, CRC, temperature, filesystem usage thresholds | Usually unavailable unless firmware exposes a wear attribute |
 | USB SSD / HDD | One card per whole USB `/dev/sd*` disk | `smartctl -j`; SAT bridge retried with `-d sat`; USB-NVMe depends on bridge driver | Same as the disk protocol | Same as the disk protocol | Same as the disk firmware |
 
 Common combinations:
@@ -47,7 +47,7 @@ Common combinations:
 - **Router with eMMC + SPI NOR** — eMMC card plus one aggregated `SPI NOR` card for bootloader/ART partitions.
 - **Router with NAND + UBI** — `ubi0` card for UBI volumes (`rootfs_data`) plus MTD sibling partitions attached to UBI; non-UBI NAND partitions aggregate into `NAND (MTD)`.
 - **Raw NAND without UBI** — one aggregated `NAND (MTD)` card; no UBI wear counters, so Life Used Estimate is unavailable.
-- **Onboard flash + NVMe/SATA/SCSI/SAS disks** — onboard flash cards and one card per whole disk; partitions on disks are ignored.
+- **Onboard flash + NVMe/SATA/SCSI/SAS disks** — onboard flash cards and one card per whole disk; mounted partitions are summarized on the disk card and listed in Raw data.
 - **USB storage** — whole disk cards appear when the bridge exposes SMART; USB flash drives commonly do not. USB-SATA bridges are retried with `-d sat`; USB-NVMe support depends on `smartctl`.
 - **No `smartctl` installed** — flash cards still work; the page shows a hint when NVMe/SATA-class disks are detected, and disk cards appear automatically once `smartmontools` is installed.
 - **Standby disks** — skipped with `smartctl -n standby` so polling does not spin them up.
@@ -63,7 +63,8 @@ All polling is read-only. Alert state is kept in `/tmp`; no flash writes are per
 - Data source priority: `/sys/class/block/mmcblk*` sysfs first; optional `mmc-utils` (`/sbin/mmc extcsd read`); debugfs `ext_csd` fallback.
 - `Life Time A/B` levels: percentage `>= warn_percent` triggers warning, `>= crit_percent` or `0x0b` (beyond design life) triggers critical, `>= 55%` shows attention.
 - Pre EOL `0x02` triggers warning; `0x03` triggers critical.
-- Mounted filesystem usage (`used / usable`) reaches `usage_warn_percent` / `usage_crit_percent`: warning/critical (`emmc_usage`).
+- Flash space pressure (`sum of mounted filesystem used bytes / whole device capacity`) reaches `flash_warn_percent` / `flash_crit_percent`: warning/critical (`flash_pressure`). This keeps free headroom for FTL garbage collection and wear leveling.
+- Each mounted writable filesystem is checked independently against `usage_warn_percent` / `usage_crit_percent` (`fs_usage`). Read-only mounts such as `/rom` are skipped. The card shows the worst filesystem and mountpoint; Raw data lists all mounted filesystems.
 - Some vendors define internal life regions differently; treat values as health references and keep backups.
 
 ### NAND (MTD / UBI)
@@ -75,7 +76,7 @@ All polling is read-only. Alert state is kept in `/tmp`; no flash writes are per
   - UBI read-only mode, corrupted volume, or bad blocks with zero reserve: critical.
   - Bad block ratio reaches `nand_bad_ratio_warn` / `nand_bad_ratio_crit`; bad block count grows relative to baseline: warning/critical.
   - `max_ec` wear percentage reaches `warn_percent` / `crit_percent` (requires `nand_pe_cycles`).
-  - UBI volume usage (`data_bytes / (usable_eb_size * reserved_ebs)`) reaches `usage_warn_percent` / `usage_crit_percent`: warning/critical (`ubi_vol_usage`).
+  - UBI volume usage (`data_bytes / (usable_eb_size * reserved_ebs)`) reaches `usage_warn_percent` / `usage_crit_percent`: warning/critical (`ubi_vol_usage`); this is part of the filesystem/volume capacity view.
   - MTD `ecc_failures > 0` or growth relative to baseline: warning.
 - NAND wear percentage requires datasheet P/E cycles in `nand_pe_cycles`. `0` disables the conversion and only displays `max_ec`.
 
@@ -97,7 +98,8 @@ All polling is read-only. Alert state is kept in `/tmp`; no flash writes are per
   - NVMe `critical_warning` non-zero (reliability degraded or read-only modes are critical), `media_errors` or growth, available spare below threshold.
   - SATA sector error counters non-zero or growing; UDMA CRC errors are attention.
   - Disk temperature reaches `temp_warn_c` / `temp_crit_c`: warning/critical (`smart_temp`).
-  - NVMe/SATA/SCSI SSDs with mounted filesystems: usage reaches `usage_warn_percent` / `usage_crit_percent` (`smart_usage`); HDD usage is not checked.
+  - NVMe/SSD flash space pressure (`sum of mounted filesystem used bytes / disk capacity`) reaches `flash_warn_percent` / `flash_crit_percent` (`flash_pressure`); HDDs do not have flash pressure alerts.
+  - Each mounted writable filesystem on NVMe/SSD/SCSI/SATA disks, including HDDs, is checked independently against `usage_warn_percent` / `usage_crit_percent` (`fs_usage`). The device card shows the worst filesystem and mountpoint; Raw data lists all mounted filesystems.
 
 Attention is shown in the UI only; warning and critical trigger external notifications.
 
@@ -107,7 +109,7 @@ Attention is shown in the UI only; warning and critical trigger external notific
 - Metric rows shown on a card are the monitored indicators for that device type; there is no separate hover list. A problematic metric row is marked directly with a colored `!` next to its value (blue attention, amber warning, red critical).
 - The `Overall Status` badge in Overview uses the highest severity across all devices; any device alert raises the overall status.
 - The status view uses LuCI's native `poll` module for automatic refresh and the header refresh/pause indicator; there is no manual check button on the status page. The `Storage` page title is shown above the top-level tabs, and a one-shot full check is available on the **Monitoring** tab via **Test**.
-- Known coverage gaps: eMMC/NAND temperature is not collected; MTD/NOR filesystem usage is not checked; HDD usage is not checked and wear is unavailable unless firmware reports it; SMART disks are only checked when `smartmontools` is installed.
+- Known coverage gaps: eMMC/NAND temperature is not collected; MTD/NOR filesystem usage is not checked; HDD wear is unavailable unless firmware reports it; SMART disks are only checked when `smartmontools` is installed.
 
 ## Alerting
 
@@ -131,7 +133,7 @@ Attention is shown in the UI only; warning and critical trigger external notific
 **Status → Storage** exposes four parallel top-level tabs:
 
 - **Status**: health overview, device cards, and current alerts.
-- **Thresholds**: Life, Usage, Temperature, and NAND/UBI threshold sections.
+- **Thresholds**: Life, Flash Space Pressure, Filesystem Usage, Temperature, and NAND/UBI threshold sections.
 - **Alerts**: Alert Behavior (repeat notification interval, recovery notification) and the Notification Channels list.
 - **Monitoring**: Background Service section with the service switch and check interval, plus a separate **Test** section.
 
@@ -149,8 +151,10 @@ The **Monitoring → Test** section runs one complete check with the saved confi
 | `interval` | `3600` | Check interval in seconds |
 | `warn_percent` | `75` | Warning threshold for eMMC Life Time / NAND wear percentage |
 | `crit_percent` | `95` | Critical threshold for eMMC Life Time / NAND wear percentage |
-| `usage_warn_percent` | `85` | Warning threshold for eMMC / UBI volume / SSD filesystem usage |
-| `usage_crit_percent` | `95` | Critical threshold for eMMC / UBI volume / SSD filesystem usage |
+| `usage_warn_percent` | `85` | Warning threshold for each mounted filesystem or UBI volume (including HDDs) |
+| `usage_crit_percent` | `95` | Critical threshold for each mounted filesystem or UBI volume (including HDDs) |
+| `flash_warn_percent` | `80` | Warning threshold for whole-device flash space pressure on eMMC and SSDs |
+| `flash_crit_percent` | `90` | Critical threshold for whole-device flash space pressure on eMMC and SSDs |
 | `temp_warn_c` | `60` | Warning threshold (°C) for SMART disk temperature |
 | `temp_crit_c` | `75` | Critical threshold (°C) for SMART disk temperature |
 | `nand_pe_cycles` | `0` | NAND rated P/E cycles; `0` disables wear percentage conversion |

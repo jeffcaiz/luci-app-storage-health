@@ -268,6 +268,8 @@ function load_config() {
 		crit_percent: 95,
 		usage_warn_percent: 85,
 		usage_crit_percent: 95,
+		flash_warn_percent: 80,
+		flash_crit_percent: 90,
 		temp_warn_c: 60,
 		temp_crit_c: 75,
 		nand_pe_cycles: 0,
@@ -310,6 +312,15 @@ function load_config() {
 		c.usage_crit_percent = c.usage_warn_percent + 5 > 100 ? 100 : c.usage_warn_percent + 5;
 	if (c.usage_crit_percent <= c.usage_warn_percent)
 		c.usage_warn_percent = c.usage_crit_percent - 1;
+
+	c.flash_warn_percent = to_int(get('flash_warn_percent'), 80);
+	if (c.flash_warn_percent < 1 || c.flash_warn_percent > 99)
+		c.flash_warn_percent = 80;
+	c.flash_crit_percent = to_int(get('flash_crit_percent'), 90);
+	if (c.flash_crit_percent <= c.flash_warn_percent || c.flash_crit_percent > 100)
+		c.flash_crit_percent = c.flash_warn_percent + 5 > 100 ? 100 : c.flash_warn_percent + 5;
+	if (c.flash_crit_percent <= c.flash_warn_percent)
+		c.flash_warn_percent = c.flash_crit_percent - 1;
 
 	c.temp_warn_c = to_int(get('temp_warn_c'), 60);
 	if (c.temp_warn_c < 0 || c.temp_warn_c > 150)
@@ -441,7 +452,12 @@ function read_mounts() {
 		let f = split(line, /[ \t]+/);
 		if (length(f) < 2)
 			continue;
-		out[length(out)] = { source: f[0], mountpoint: f[1] };
+		out[length(out)] = {
+			source: f[0],
+			mountpoint: f[1],
+			fstype: length(f) > 2 ? f[2] : '',
+			options: length(f) > 3 ? f[3] : ''
+		};
 	}
 	return out;
 }
@@ -462,10 +478,38 @@ function df_usage(mountpoint) {
 	return null;
 }
 
-function compute_usage(devname, allow_root_fallback) {
+function usage_percent_from_bytes(used, total) {
+	if (used == null || total == null || total <= 0 || used < 0)
+		return null;
+	let pct = used * 100.0 / total;
+	if (pct > 100.0)
+		pct = 100.0;
+	return pct;
+}
+
+
+function source_matches_dev(src, devname) {
+	if (source_belongs_to_dev(src, devname))
+		return true;
+	if (src == '/dev/root') {
+		let rp = fs.realpath(spath('/dev/root'));
+		if (rp != null) {
+			let base = rp;
+			let slash = rindex(base, '/');
+			if (slash >= 0)
+				base = substr(base, slash + 1);
+			if (source_belongs_to_dev('/dev/' + base, devname))
+				return true;
+		}
+	}
+	return false;
+}
+
+function collect_fs_usage(devname) {
 	let mounts = read_mounts();
+	let out = [];
 	if (length(mounts) == 0)
-		return { used_bytes: null, total_kb: 0 };
+		return out;
 
 	let loop_names = {};
 	let block_dir = fs.lsdir(spath('/sys/class/block'));
@@ -490,7 +534,7 @@ function compute_usage(devname, allow_root_fallback) {
 					best_mnt = mounts[j];
 				}
 			}
-			if (best_mnt != null && source_belongs_to_dev(best_mnt.source, devname))
+			if (best_mnt != null && source_matches_dev(best_mnt.source, devname))
 				loop_names[nm] = true;
 		}
 	}
@@ -498,11 +542,12 @@ function compute_usage(devname, allow_root_fallback) {
 	let chosen = {};
 	for (let i = 0; i < length(mounts); i++) {
 		let m = mounts[i];
+		let opts = ',' + (m.options != null ? m.options : '') + ',';
+		if (index(opts, ',ro,') >= 0)
+			continue;
 		let src = m.source;
 		let relevant = false;
-		if (src == '/dev/root' && m.mountpoint == '/rom')
-			relevant = true;
-		else if (source_belongs_to_dev(src, devname))
+		if (source_matches_dev(src, devname))
 			relevant = true;
 		else if (substr(src, 0, 5) == '/dev/' && match(substr(src, 5), /^loop[0-9]+$/) != null) {
 			let ln = substr(src, 5);
@@ -511,30 +556,60 @@ function compute_usage(devname, allow_root_fallback) {
 		}
 		if (!relevant)
 			continue;
-		if (!exists(chosen, src) || length(m.mountpoint) < length(chosen[src]))
-			chosen[src] = m.mountpoint;
+		if (!exists(chosen, src) || length(m.mountpoint) < length(chosen[src].mountpoint))
+			chosen[src] = m;
 	}
 
-	let total_kb = 0;
-	let used_kb = 0;
-	let found = false;
 	for (let src in chosen) {
-		let u = df_usage(chosen[src]);
-		if (u == null)
+		let u = df_usage(chosen[src].mountpoint);
+		if (u == null || u.total_kb == null || u.total_kb <= 0)
 			continue;
-		found = true;
-		total_kb += u.total_kb;
-		used_kb += u.used_kb;
+		let used_bytes = u.used_kb * 1024;
+		let total_bytes = u.total_kb * 1024;
+		let pct = usage_percent_from_bytes(used_bytes, total_bytes);
+		if (pct == null)
+			continue;
+		out[length(out)] = {
+			source: src,
+			mountpoint: chosen[src].mountpoint,
+			fstype: chosen[src].fstype,
+			used_bytes: used_bytes,
+			total_bytes: total_bytes,
+			percent: pct
+		};
 	}
-	if (!found || used_kb <= 0) {
-		if (allow_root_fallback === false)
-			return { used_bytes: found ? used_kb * 1024 : null, total_kb: total_kb };
-		let u = df_usage('/');
-		if (u != null && u.used_kb > 0)
-			return { used_bytes: u.used_kb * 1024, total_kb: total_kb };
-		return { used_bytes: found ? used_kb * 1024 : null, total_kb: total_kb };
+
+	for (let i = 0; i < length(out); i++) {
+		for (let j = i + 1; j < length(out); j++) {
+			if (out[j].percent > out[i].percent ||
+				(out[j].percent == out[i].percent && out[j].mountpoint < out[i].mountpoint)) {
+				let t = out[i];
+				out[i] = out[j];
+				out[j] = t;
+			}
+		}
 	}
-	return { used_bytes: used_kb * 1024, total_kb: total_kb };
+	return out;
+}
+
+function sum_fs_used(fslist) {
+	if (fslist == null)
+		return null;
+	let total = 0;
+	let found = false;
+	for (let i = 0; i < length(fslist); i++) {
+		if (fslist[i].used_bytes != null) {
+			total += fslist[i].used_bytes;
+			found = true;
+		}
+	}
+	return found ? total : null;
+}
+
+function worst_fs(fslist) {
+	if (fslist == null || length(fslist) == 0)
+		return null;
+	return fslist[0];
 }
 
 function parse_mmc_utils(output) {
@@ -628,15 +703,6 @@ function add_life_alert(dev, label, info, cfg, code_a) {
 		{ slot: slot, percent: pct, threshold: threshold });
 }
 
-function usage_percent_from_bytes(used, total) {
-	if (used == null || total == null || total <= 0 || used < 0)
-		return null;
-	let pct = used * 100.0 / total;
-	if (pct > 100.0)
-		pct = 100.0;
-	return pct;
-}
-
 function add_usage_alerts(dev, pct, cfg, code, label, params) {
 	if (pct == null)
 		return;
@@ -650,6 +716,48 @@ function add_usage_alerts(dev, pct, cfg, code, label, params) {
 		p.threshold = cfg.usage_warn_percent;
 		add_alert(dev, 'warning', code,
 			sprintf('%s usage %.1f%% reached warning threshold %s%%', label, pct, cfg.usage_warn_percent), p);
+	}
+}
+
+function add_flash_pressure_alert(dev, pct, cfg) {
+	if (pct == null)
+		return;
+	let p = { percent: pct };
+	if (pct >= cfg.flash_crit_percent) {
+		p.threshold = cfg.flash_crit_percent;
+		add_alert(dev, 'critical', 'flash_pressure',
+			sprintf('Flash space pressure %.1f%% reached critical threshold %s%%', pct, cfg.flash_crit_percent), p);
+	} else if (pct >= cfg.flash_warn_percent) {
+		p.threshold = cfg.flash_warn_percent;
+		add_alert(dev, 'warning', 'flash_pressure',
+			sprintf('Flash space pressure %.1f%% reached warning threshold %s%%', pct, cfg.flash_warn_percent), p);
+	}
+}
+
+function add_fs_usage_alerts(dev, cfg) {
+	let fslist = dev.filesystems;
+	if (fslist == null)
+		return;
+	for (let i = 0; i < length(fslist); i++) {
+		let fs = fslist[i];
+		if (fs.percent == null)
+			continue;
+		let p = {
+			mountpoint: fs.mountpoint,
+			source: fs.source,
+			percent: fs.percent
+		};
+		if (fs.percent >= cfg.usage_crit_percent) {
+			p.threshold = cfg.usage_crit_percent;
+			add_alert(dev, 'critical', 'fs_usage',
+				sprintf('Filesystem %s (%s) usage %.1f%% reached critical threshold %s%%',
+					fs.mountpoint, fs.source, fs.percent, cfg.usage_crit_percent), p);
+		} else if (fs.percent >= cfg.usage_warn_percent) {
+			p.threshold = cfg.usage_warn_percent;
+			add_alert(dev, 'warning', 'fs_usage',
+				sprintf('Filesystem %s (%s) usage %.1f%% reached warning threshold %s%%',
+					fs.mountpoint, fs.source, fs.percent, cfg.usage_warn_percent), p);
+		}
 	}
 }
 
@@ -756,9 +864,10 @@ function collect_emmc(cfg, state, nextBaseline) {
 
 		let sectors = read_int(sysbase + '/size');
 		let bytes = sectors == null ? null : sectors * 512;
-		let usage = compute_usage(name);
-		let used_bytes = usage.used_bytes;
-		let usage_pct = usage_percent_from_bytes(used_bytes, bytes);
+		let fslist = collect_fs_usage(name);
+		let worst = worst_fs(fslist);
+		let used_bytes = sum_fs_used(fslist);
+		let flash_pct = usage_percent_from_bytes(used_bytes, bytes);
 
 		let life_a = life_from_code(life_a_code);
 		let life_b = life_from_code(life_b_code);
@@ -776,7 +885,11 @@ function collect_emmc(cfg, state, nextBaseline) {
 			capacity: fmt_capacity(bytes),
 			used: used_bytes == null ? 'Unknown' : fmt_bytes(used_bytes),
 			usable: fmt_bytes(bytes),
-			usage_percent: usage_pct,
+			filesystems: fslist,
+			fs_usage_percent: worst != null ? worst.percent : null,
+			fs_usage_mountpoint: worst != null ? worst.mountpoint : null,
+			fs_usage_source: worst != null ? worst.source : null,
+			flash_pressure_percent: flash_pct,
 			mmc_version: mmc_ver,
 			ext_csd_rev: ext_rev,
 			life_a_raw: life_a.raw,
@@ -811,7 +924,8 @@ function collect_emmc(cfg, state, nextBaseline) {
 		else if (pre_eol.code == 2)
 			add_alert(dev, 'warning', 'emmc_pre_eol',
 				'Pre EOL status is warning (0x02); the eMMC is approaching end of life', { code: 2 });
-		add_usage_alerts(dev, usage_pct, cfg, 'emmc_usage', 'eMMC');
+		add_flash_pressure_alert(dev, flash_pct, cfg);
+		add_fs_usage_alerts(dev, cfg);
 		if (dev.telemetry_missing) {
 			dev.note_code = 'emmc_telemetry_missing';
 			dev.note = 'eMMC life time data is unavailable (kernel sysfs fields missing and mmc-utils not installed).';
@@ -1309,15 +1423,11 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 			bytes = sectors * 512;
 	}
 
-	let usage_pct = null;
-	let used_text = 'Unknown';
-	if (is_nvme || kind !== 'hdd') {
-		let usage = compute_usage(nm, false);
-		if (usage != null && usage.used_bytes != null) {
-			used_text = fmt_bytes(usage.used_bytes);
-			usage_pct = usage_percent_from_bytes(usage.used_bytes, bytes);
-		}
-	}
+	let fslist = collect_fs_usage(nm);
+	let worst = worst_fs(fslist);
+	let used_bytes = sum_fs_used(fslist);
+	let used_text = used_bytes == null ? 'Unknown' : fmt_bytes(used_bytes);
+	let flash_pct = (is_nvme || kind !== 'hdd') ? usage_percent_from_bytes(used_bytes, bytes) : null;
 
 	let model = devinfo.model_name != null ? ('' + devinfo.model_name) : read_trim('/sys/class/block/' + nm + '/device/model');
 	if (model == null || model == '')
@@ -1337,7 +1447,11 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		capacity: fmt_capacity(bytes),
 		usable: fmt_bytes(bytes),
 		used: used_text,
-		usage_percent: usage_pct,
+		filesystems: fslist,
+		fs_usage_percent: worst != null ? worst.percent : null,
+		fs_usage_mountpoint: worst != null ? worst.mountpoint : null,
+		fs_usage_source: worst != null ? worst.source : null,
+		flash_pressure_percent: flash_pct,
 		smart_passed: (data.smart_status != null && data.smart_status.passed != null) ? (data.smart_status.passed === true) : null,
 		temperature_c: null,
 		power_on_hours: null,
@@ -1541,8 +1655,9 @@ function parse_smart_disk(nm, data, cfg, state, nextBaseline) {
 		nextBaseline.smart[nm] = next;
 	}
 
-	if (dev.kind === 'nvme' || dev.kind === 'ssd')
-		add_usage_alerts(dev, dev.usage_percent, cfg, 'smart_usage', 'Disk');
+	if (flash_pct != null)
+		add_flash_pressure_alert(dev, flash_pct, cfg);
+	add_fs_usage_alerts(dev, cfg);
 	add_temp_alerts(dev, cfg);
 	finalize_device(dev);
 	return dev;
@@ -1701,6 +1816,8 @@ function alert_signature(res) {
 			let suffix = '';
 			if (a.code == 'ubi_vol_usage' && a.params != null && a.params.volume != null)
 				suffix = ':' + a.params.volume;
+			else if (a.code == 'fs_usage' && a.params != null && a.params.mountpoint != null)
+				suffix = ':' + a.params.mountpoint;
 			parts[length(parts)] = a.level + ':' + a.device_id + ':' + a.code + suffix;
 		}
 	}
