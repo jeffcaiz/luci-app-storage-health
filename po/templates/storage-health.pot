@@ -174,9 +174,6 @@ msgstr ""
 msgid "Failed to execute /usr/libexec/storage-health: %s"
 msgstr ""
 
-msgid "Check Alerts Now"
-msgstr ""
-
 msgid "No Storage Devices Detected"
 msgstr ""
 
@@ -282,19 +279,7 @@ msgstr ""
 msgid "Total erase blocks: %s"
 msgstr ""
 
-msgid "Storage Health Alert Settings"
-msgstr ""
-
-msgid "Configure background polling and active alerts. Reading sysfs/MTD/UBI/SMART does not write to flash; alert state is kept in tmpfs (/tmp)."
-msgstr ""
-
-msgid "Monitoring and Alerts"
-msgstr ""
-
 msgid "Enable background monitoring and alerts"
-msgstr ""
-
-msgid "When disabled, the procd service does not start; status and manual checks remain available."
 msgstr ""
 
 msgid "Check interval (seconds)"
@@ -315,9 +300,6 @@ msgstr ""
 msgid "Triggers a critical alert at this percentage; should be higher than the warning threshold."
 msgstr ""
 
-msgid "NAND rated P/E cycles"
-msgstr ""
-
 msgid "0 disables wear percentage conversion. Enter the flash datasheet P/E cycle rating to calculate wear from max_ec."
 msgstr ""
 
@@ -330,34 +312,16 @@ msgstr ""
 msgid "Based on bad blocks as a percentage of total erase blocks. Exhausted UBI bad block reserve also triggers a critical alert."
 msgstr ""
 
-msgid "Repeat alert interval (seconds)"
-msgstr ""
-
 msgid "Minimum interval before resending the same active alert, to avoid notification spam."
 msgstr ""
 
 msgid "Webhook URL"
 msgstr ""
 
-msgid "Optional. POSTs alert JSON to this URL using curl, BusyBox wget, or uclient-fetch. Leave empty to disable."
-msgstr ""
-
-msgid "Notification script path"
-msgstr ""
-
-msgid "Optional. Executed on alerts with arguments: level, message, and path to the full JSON file."
-msgstr ""
-
 msgid "Notify on recovery"
 msgstr ""
 
 msgid "Send one recovery notification when alerts return to normal."
-msgstr ""
-
-msgid "Updated %s"
-msgstr ""
-
-msgid "Checking..."
 msgstr ""
 
 msgid "Critical Warning"
@@ -373,9 +337,6 @@ msgid "UDMA CRC Errors"
 msgstr ""
 
 msgid "Overview"
-msgstr ""
-
-msgid "Devices"
 msgstr ""
 
 msgid "MID: %s"
@@ -558,52 +519,10 @@ msgstr ""
 msgid "mtd%s \"%s\"%s"
 msgstr ""
 
-msgid "Telegram notifications"
-msgstr ""
-
-msgid "Send warnings and recoveries through a Telegram bot."
-msgstr ""
-
 msgid "Telegram bot token"
 msgstr ""
 
 msgid "Telegram chat ID"
-msgstr ""
-
-msgid "WeCom group bot notifications"
-msgstr ""
-
-msgid "Send warnings and recoveries through a WeCom group bot webhook (消息推送)."
-msgstr ""
-
-msgid "WeCom webhook URL"
-msgstr ""
-
-msgid "Email notifications"
-msgstr ""
-
-msgid "Send warnings and recoveries by email. Requires the mbsmtp helper."
-msgstr ""
-
-msgid "SMTP server"
-msgstr ""
-
-msgid "SMTP port"
-msgstr ""
-
-msgid "SMTP security"
-msgstr ""
-
-msgid "STARTTLS"
-msgstr ""
-
-msgid "SMTPS (implicit TLS)"
-msgstr ""
-
-msgid "SMTP username"
-msgstr ""
-
-msgid "SMTP password"
 msgstr ""
 
 msgid "From address"
@@ -612,11 +531,161 @@ msgstr ""
 msgid "To address"
 msgstr ""
 
-msgid "Generic webhook URL"
+msgid "Telegram"
 msgstr ""
 
-msgid "Optional. POSTs the alert JSON payload to this URL using curl, BusyBox wget, or uclient-fetch. Leave empty to disable."
+msgid "WeCom Group Bot"
 msgstr ""
 
-msgid "Send warnings and recoveries through a sendmail-compatible helper (mbsmtp or msmtp). Configure SMTP servers and credentials in the helper configuration."
+msgid "Email"
+msgstr ""
+
+msgid "Add channel"
+msgstr ""
+
+msgid "Alert Behavior"
+msgstr ""
+
+msgid "Background Service"
+msgstr ""
+
+msgid "Channel Test"
+msgstr ""
+
+msgid "Chat ID"
+msgstr ""
+
+msgid "Configure one or more notification channels. Disabled channels are not used."
+msgstr ""
+
+msgid "Disable"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Enable"
+msgstr ""
+
+msgid "Generic Webhook"
+msgstr ""
+
+msgid "Generic webhook URL, or WeCom group bot webhook URL."
+msgstr ""
+
+msgid "Life Thresholds"
+msgstr ""
+
+msgid "NAND / UBI Thresholds"
+msgstr ""
+
+msgid "Not configured"
+msgstr ""
+
+msgid "Notification Channel"
+msgstr ""
+
+msgid "Notification Channels"
+msgstr ""
+
+msgid "Notification channel not found. Save and apply the configuration first."
+msgstr ""
+
+msgid "Parameters"
+msgstr ""
+
+msgid "Rated P/E cycles and bad-block ratio thresholds for NAND and UBI devices."
+msgstr ""
+
+msgid "Temperature Thresholds"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Test notification failed."
+msgstr ""
+
+msgid "Test notification sent successfully."
+msgstr ""
+
+msgid "Testing..."
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Usage Thresholds"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Thresholds"
+msgstr ""
+
+msgid "Script"
+msgstr ""
+
+msgid "Script path"
+msgstr ""
+
+msgid "Monitoring"
+msgstr ""
+
+msgid "Run one complete check now using the saved configuration, including threshold evaluation and real notification delivery. Unsaved changes are not used; save and apply first."
+msgstr ""
+
+msgid "Test Result"
+msgstr ""
+
+msgid "Check failed: unable to complete the storage health check."
+msgstr ""
+
+msgid "Check completed: no alerts required; no notification was sent."
+msgstr ""
+
+msgid "Check completed: alerts required, but the repeat interval has not elapsed; no notification was sent."
+msgstr ""
+
+msgid "Check completed: alerts required, but notification delivery failed."
+msgstr ""
+
+msgid "Check completed: %s alert(s) found (%s); notifications were sent."
+msgstr ""
+
+msgid "Check completed: storage has recovered; recovery notification was sent."
+msgstr ""
+
+msgid "Check completed: storage has recovered, but the recovery notification failed."
+msgstr ""
+
+msgid "Alert Count"
+msgstr ""
+
+msgid "Repeat notification interval (seconds)"
+msgstr ""
+
+msgid "When disabled, the background service does not start; the status page and Test remain available."
+msgstr ""
+
+msgid "Token configured"
+msgstr ""
+
+msgid "Token missing"
+msgstr ""
+
+msgid "NAND rated P/E cycles"
+msgstr ""
+
+msgid "Check completed: alerts required, but no notification channels are enabled; no notification was sent."
+msgstr ""
+
+msgid "Devices"
+msgstr ""
+
+msgid "Executed on alerts with arguments: level, message, and path to the full JSON file."
 msgstr ""

@@ -21,20 +21,24 @@ def dexec(script, *, check=True, input_text=None):
     )
 
 
-def helper(action, *, check=True):
+def helper_args(args, *, check=True):
     proc = subprocess.run(
         ["docker", "exec", "-e", f"STORAGE_HEALTH_SYSROOT={FIXTURE}", CONTAINER,
-         "/usr/libexec/storage-health", action],
+         "/usr/libexec/storage-health", *args],
         check=check,
         text=True,
         capture_output=True,
     )
     if proc.returncode != 0:
-        raise AssertionError(f"helper {action} failed: {proc.stderr}\n{proc.stdout}")
+        raise AssertionError(f"helper {args} failed: {proc.stderr}\n{proc.stdout}")
     try:
         return json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
-        raise AssertionError(f"invalid json from helper {action}: {proc.stdout}") from exc
+        raise AssertionError(f"invalid json from helper {args}: {proc.stdout}") from exc
+
+
+def helper(action, *, check=True):
+    return helper_args([action], check=check)
 
 
 def write_fixture(path, value):
@@ -46,6 +50,14 @@ def shquote(value):
 
 
 def set_config(script="/tmp/notify.sh", extra=""):
+    script_section = ""
+    if script:
+        script_section = f"""
+config channel 'script1'
+	option type 'script'
+	option enabled '1'
+	option path '{script}'
+"""
     cfg = f"""config storage-health 'main'
 	option enabled '1'
 	option interval '3600'
@@ -55,10 +67,9 @@ def set_config(script="/tmp/notify.sh", extra=""):
 	option nand_bad_ratio_warn '2'
 	option nand_bad_ratio_crit '5'
 	option repeat_interval '60'
-	option notify_script '{script}'
 	option notify_recovery '1'
 {extra}
-"""
+{script_section}"""
     dexec("cat >/etc/config/storage-health", input_text=cfg)
 
 
@@ -126,7 +137,11 @@ chmod +x /tmp/notify.sh""")
     assert data["notification"]["attempted"] is True
     assert data["notification"]["delivered"] is True
     assert data["notification"]["level"] == "warning"
+    assert data["notification"]["channels"] == 1
     assert len(notify_lines()) == 1
+    script_args = notify_lines()[0].split("|")
+    assert script_args[0] == "warning" and "Life Time B" in script_args[1], script_args
+    assert script_args[2] == "/tmp/storage-health/webhook.json", script_args
     assert read_state()["last_level"] == "warning"
 
     data = helper("check")
@@ -207,9 +222,11 @@ chmod +x /tmp/notify.sh""")
 
     # Telegram notification
     dexec("sh /tmp/make_fixture.sh /tmp/fixture")
-    set_config(script="", extra="""\toption notify_telegram '1'
-\toption telegram_bot_token '123456:TESTTOKEN'
-\toption telegram_chat_id '-1001234567890'""")
+    set_config(script="", extra="""config channel 'telegram1'
+\toption type 'telegram'
+\toption enabled '1'
+\toption token '123456:TESTTOKEN'
+\toption chat_id '-1001234567890'""")
     reset_state()
     dexec("if [ -x /usr/bin/curl ]; then mv /usr/bin/curl /usr/bin/curl.real; fi")
     dexec("""mv /usr/bin/wget /usr/bin/wget.real
@@ -248,9 +265,34 @@ chmod +x /usr/bin/wget""")
     assert "[Storage Health] WARNING" in payload["text"], payload["text"]
     assert "Life Time B" in payload["text"], payload["text"]
 
+    # Test channel action (including script channels) and disabled channel behavior
+    result = helper_args(["test-channel", "telegram1"])
+    assert result["ok"] is True, result
+    result = helper_args(["test-channel", "missing"])
+    assert result["ok"] is False, result
+    set_config(script="", extra="""config channel 'script1'
+	option type 'script'
+	option enabled '1'
+	option path '/tmp/notify.sh'""")
+    result = helper_args(["test-channel", "script1"])
+    assert result["ok"] is True, result
+    set_config(script="", extra="""config channel 'telegram1'
+	option type 'telegram'
+	option enabled '0'
+	option token '123456:TESTTOKEN'
+	option chat_id '-1001234567890'""")
+    reset_state()
+    dexec("rm -f /tmp/wget.log")
+    data = helper("check")
+    assert data["notification"]["delivered"] is True
+    assert data["notification"]["channels"] == 0
+    assert dexec("test ! -e /tmp/wget.log").returncode == 0
+
     # WeCom group bot notification
-    set_config(script="", extra="""\toption notify_wecom '1'
-\toption wecom_webhook_url 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=TESTKEY'""")
+    set_config(script="", extra="""config channel 'wecom1'
+\toption type 'wecom'
+\toption enabled '1'
+\toption url 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=TESTKEY'""")
     reset_state()
     data = helper("check")
     assert data["notification"]["attempted"] is True
@@ -270,9 +312,11 @@ printf '%s\\n' "$*" >/tmp/mbsmtp.log
 exit 0
 SH
 chmod +x /usr/bin/mbsmtp""")
-    set_config(script="", extra="""\toption notify_email '1'
-\toption email_from 'sender@example.com'
-\toption email_to 'admin@example.com,ops@example.com'""")
+    set_config(script="", extra="""config channel 'email1'
+\toption type 'email'
+\toption enabled '1'
+\toption from 'sender@example.com'
+\toption to 'admin@example.com,ops@example.com'""")
     reset_state()
     data = helper("check")
     assert data["notification"]["attempted"] is True
@@ -302,11 +346,15 @@ chmod +x /usr/bin/msmtp""")
     dexec("mv /usr/bin/mbsmtp.saved /usr/bin/mbsmtp")
 
     # Generic webhook notification
-    set_config(script="", extra="\toption webhook_url 'http://example.test/hook'")
+    set_config(script="", extra="""config channel 'webhook1'
+\toption type 'webhook'
+\toption enabled '1'
+\toption url 'http://example.test/hook'""")
     reset_state()
     data = helper("check")
     assert data["notification"]["attempted"] is True
     assert data["notification"]["delivered"] is True
+    assert data["notification"]["channels"] == 1
     args = dexec("cat /tmp/wget.log").stdout.strip()
     assert "http://example.test/hook" in args, args
     assert "--post-file=/tmp/storage-health/webhook.json" in args, args
@@ -316,9 +364,11 @@ chmod +x /usr/bin/msmtp""")
     assert payload["message"]
 
     # HTTP delivery failure sets needs_retry and retries on the next check
-    set_config(script="", extra="""\toption notify_telegram '1'
-\toption telegram_bot_token '123456:TESTTOKEN'
-\toption telegram_chat_id '-1001234567890'""")
+    set_config(script="", extra="""config channel 'telegram1'
+\toption type 'telegram'
+\toption enabled '1'
+\toption token '123456:TESTTOKEN'
+\toption chat_id '-1001234567890'""")
     dexec("""cat >/usr/bin/wget <<'SH'
 #!/bin/sh
 printf '%s\\n' "$*" >>/tmp/wget.log

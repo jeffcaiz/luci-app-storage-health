@@ -23,4 +23,66 @@ if [ "$(uci -q get storage-health.main.initialized)" != "1" ]; then
 	/etc/init.d/storage-health start 2>/dev/null || true
 fi
 
+next_channel_id() {
+	base="$1"
+	idx=1
+	while uci -q get "storage-health.$base$idx" >/dev/null 2>&1; do
+		idx=$((idx + 1))
+	done
+	printf '%s%s' "$base" "$idx"
+}
+
+# Migrate v0.1.1 flat notification options into list-based channel sections.
+if [ "$(uci -q get storage-health.main.channels_migrated)" != "1" ]; then
+	webhook="$(uci -q get storage-health.main.webhook_url 2>/dev/null || true)"
+	if [ -n "$webhook" ]; then
+		sid="$(next_channel_id webhook)"
+		uci -q set "storage-health.$sid=channel"
+		uci -q set storage-health.$sid.type='webhook'
+		uci -q set storage-health.$sid.enabled='1'
+		uci -q set storage-health.$sid.url="$webhook"
+	fi
+	if [ "$(uci -q get storage-health.main.notify_telegram)" = "1" ]; then
+		sid="$(next_channel_id telegram)"
+		uci -q set "storage-health.$sid=channel"
+		uci -q set storage-health.$sid.type='telegram'
+		uci -q set storage-health.$sid.enabled='1'
+		uci -q set storage-health.$sid.token="$(uci -q get storage-health.main.telegram_bot_token 2>/dev/null || true)"
+		uci -q set storage-health.$sid.chat_id="$(uci -q get storage-health.main.telegram_chat_id 2>/dev/null || true)"
+	fi
+	if [ "$(uci -q get storage-health.main.notify_wecom)" = "1" ]; then
+		sid="$(next_channel_id wecom)"
+		uci -q set "storage-health.$sid=channel"
+		uci -q set storage-health.$sid.type='wecom'
+		uci -q set storage-health.$sid.enabled='1'
+		uci -q set storage-health.$sid.url="$(uci -q get storage-health.main.wecom_webhook_url 2>/dev/null || true)"
+	fi
+	if [ "$(uci -q get storage-health.main.notify_email)" = "1" ]; then
+		sid="$(next_channel_id email)"
+		uci -q set "storage-health.$sid=channel"
+		uci -q set storage-health.$sid.type='email'
+		uci -q set storage-health.$sid.enabled='1'
+		uci -q set storage-health.$sid.from="$(uci -q get storage-health.main.email_from 2>/dev/null || true)"
+		uci -q set storage-health.$sid.to="$(uci -q get storage-health.main.email_to 2>/dev/null || true)"
+	fi
+	for opt in webhook_url notify_telegram telegram_bot_token telegram_chat_id notify_wecom wecom_webhook_url notify_email email_from email_to; do
+		uci -q delete storage-health.main.$opt
+	done
+	uci -q set storage-health.main.channels_migrated='1'
+	uci -q commit storage-health
+fi
+
+if uci -q get storage-health.main.notify_script >/dev/null 2>&1; then
+	script="$(uci -q get storage-health.main.notify_script 2>/dev/null || true)"
+	if [ -n "$script" ]; then
+		sid="$(next_channel_id script)"
+		uci -q set "storage-health.$sid=channel"
+		uci -q set storage-health.$sid.type='script'
+		uci -q set storage-health.$sid.enabled='1'
+		uci -q set storage-health.$sid.path="$script"
+	fi
+	uci -q delete storage-health.main.notify_script
+	uci -q commit storage-health
+fi
+
 exit 0

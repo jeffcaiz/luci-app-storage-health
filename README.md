@@ -10,7 +10,7 @@ The LuCI app reports health and life estimates for eMMC, NAND (MTD/UBI), SPI NOR
 - NAND: UBI bad blocks/reserve/max erase count, MTD bad blocks and ECC errors, optional wear percentage
 - SPI NOR: type, capacity, partitions, bad blocks and ECC errors
 - NVMe / SATA / SCSI / SAS: optional SMART health, wear, temperature, written data and error counters
-- Alerts: life/wear, bad blocks/ECC, SMART errors, disk temperature thresholds, and filesystem usage thresholds; syslog, Webhook JSON, Telegram, WeCom group bot, email (`mbsmtp` helper), or custom notification script
+- Alerts: life/wear, bad blocks/ECC, SMART errors, disk temperature thresholds, and filesystem usage thresholds; syslog, Webhook JSON, Telegram, WeCom group bot, email (`mbsmtp` or `msmtp` sendmail-compatible helper), or a script channel
 - No flash writes during polling; alert state stays in `/tmp`
 
 ## Install
@@ -40,10 +40,12 @@ Optional tools:
 
 ```text
 Status -> Storage -> Status
-                      -> Settings
+                    -> Thresholds
+                    -> Alerts
+                    -> Monitoring
 ```
 
-Thresholds and notification channels are configured under **Settings**.
+Use **Thresholds** for device limits, **Alerts** for notification behavior and channels, and **Monitoring** for the background service and the saved-configuration **Test** action.
 
 ## Documentation
 

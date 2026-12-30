@@ -20,12 +20,34 @@
 			"acl": [ "luci-app-storage-health" ]
 		}
 	},
-	"admin/status/storage/settings": {
-		"title": "Settings",
+	"admin/status/storage/devices": {
+		"title": "Thresholds",
 		"order": 20,
 		"action": {
 			"type": "view",
-			"path": "storage-health/settings"
+			"path": "storage-health/devices"
+		},
+		"depends": {
+			"acl": [ "luci-app-storage-health" ]
+		}
+	},
+	"admin/status/storage/alert": {
+		"title": "Alerts",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "storage-health/alert"
+		},
+		"depends": {
+			"acl": [ "luci-app-storage-health" ]
+		}
+	},
+	"admin/status/storage/monitor": {
+		"title": "Monitoring",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "storage-health/monitor"
 		},
 		"depends": {
 			"acl": [ "luci-app-storage-health" ]

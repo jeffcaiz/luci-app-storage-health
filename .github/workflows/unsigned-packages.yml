@@ -30,7 +30,10 @@ jobs:
                 root/etc/uci-defaults/90_luci-app-storage-health \
                 tests/run.sh tests/fixtures/make_fixture.sh tests/fixtures/fixture-wrapper tests/fixtures/fake-smartctl
           node --check htdocs/luci-static/resources/view/storage-health/status.js
-          node --check htdocs/luci-static/resources/view/storage-health/settings.js
+          node --check htdocs/luci-static/resources/storage-health/settings-common.js
+          node --check htdocs/luci-static/resources/view/storage-health/devices.js
+          node --check htdocs/luci-static/resources/view/storage-health/alert.js
+          node --check htdocs/luci-static/resources/view/storage-health/monitor.js
           node --check tests/e2e.cjs
           python3 -m py_compile tests/test_helper.py
           for f in root/usr/share/luci/menu.d/*.json root/usr/share/rpcd/acl.d/*.json; do

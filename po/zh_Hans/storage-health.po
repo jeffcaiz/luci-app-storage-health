@@ -177,9 +177,6 @@ msgstr "后端返回的数据不是有效 JSON。"
 msgid "Failed to execute /usr/libexec/storage-health: %s"
 msgstr "无法执行 /usr/libexec/storage-health：%s"
 
-msgid "Check Alerts Now"
-msgstr "立即检查告警"
-
 msgid "No Storage Devices Detected"
 msgstr "未检测到存储设备"
 
@@ -197,9 +194,6 @@ msgstr "整体状态"
 
 msgid "Storage Devices"
 msgstr "存储设备"
-
-msgid "Alerts"
-msgstr "告警数量"
 
 msgid "Last Alert"
 msgstr "最近告警"
@@ -285,20 +279,8 @@ msgstr "%s / %s 个分区"
 msgid "Total erase blocks: %s"
 msgstr "擦除块总数：%s"
 
-msgid "Storage Health Alert Settings"
-msgstr "存储健康告警设置"
-
-msgid "Configure background polling and active alerts. Reading sysfs/MTD/UBI/SMART does not write to flash; alert state is kept in tmpfs (/tmp)."
-msgstr "配置后台周期检查与主动告警。读取 sysfs/MTD/UBI/SMART 不产生闪存写入，告警状态保存在内存文件系统 /tmp 中。"
-
-msgid "Monitoring and Alerts"
-msgstr "监控与告警"
-
 msgid "Enable background monitoring and alerts"
 msgstr "启用后台监控与告警"
-
-msgid "When disabled, the procd service does not start; status and manual checks remain available."
-msgstr "关闭后 procd 服务不会启动，仍可在状态页手动查看和检查。"
 
 msgid "Check interval (seconds)"
 msgstr "检查间隔（秒）"
@@ -318,9 +300,6 @@ msgstr "危险阈值（%）"
 msgid "Triggers a critical alert at this percentage; should be higher than the warning threshold."
 msgstr "达到该百分比时触发危险告警，应高于警告阈值。"
 
-msgid "NAND rated P/E cycles"
-msgstr "NAND 预计 P/E 次数"
-
 msgid "0 disables wear percentage conversion. Enter the flash datasheet P/E cycle rating to calculate wear from max_ec."
 msgstr "0 表示不换算磨损百分比。填写闪存数据手册的 P/E 次数后，按 max_ec / P/E 计算磨损百分比。"
 
@@ -333,35 +312,17 @@ msgstr "NAND/UBI 坏块占比危险阈值（%）"
 msgid "Based on bad blocks as a percentage of total erase blocks. Exhausted UBI bad block reserve also triggers a critical alert."
 msgstr "按坏块占全部擦除块比例判断；UBI 坏块储备耗尽时也会触发危险告警。"
 
-msgid "Repeat alert interval (seconds)"
-msgstr "重复告警间隔（秒）"
-
 msgid "Minimum interval before resending the same active alert, to avoid notification spam."
 msgstr "同一告警持续存在时重复发送的最小间隔，避免频繁打扰。"
 
 msgid "Webhook URL"
 msgstr "Webhook URL"
 
-msgid "Optional. POSTs alert JSON to this URL using curl, BusyBox wget, or uclient-fetch. Leave empty to disable."
-msgstr "可选。告警时以 JSON POST 到该地址，支持 curl / BusyBox wget / uclient-fetch。留空禁用。"
-
-msgid "Notification script path"
-msgstr "通知脚本路径"
-
-msgid "Optional. Executed on alerts with arguments: level, message, and path to the full JSON file."
-msgstr "可选。告警时执行该脚本，参数依次为：告警级别、消息、包含完整 JSON 的文件路径。"
-
 msgid "Notify on recovery"
 msgstr "恢复正常时通知"
 
 msgid "Send one recovery notification when alerts return to normal."
 msgstr "从警告/危险恢复为正常时发送一次恢复通知。"
-
-msgid "Updated %s"
-msgstr "更新于 %s"
-
-msgid "Checking..."
-msgstr "正在检查..."
 
 msgid "Critical Warning"
 msgstr "关键警告"
@@ -377,9 +338,6 @@ msgstr "UDMA CRC 错误"
 
 msgid "Overview"
 msgstr "概览"
-
-msgid "Devices"
-msgstr "设备"
 
 msgid "MID: %s"
 msgstr "MID：%s"
@@ -561,53 +519,11 @@ msgstr "只读"
 msgid "mtd%s \"%s\"%s"
 msgstr "mtd%s \"%s\"%s"
 
-msgid "Telegram notifications"
-msgstr "Telegram 通知"
-
-msgid "Send warnings and recoveries through a Telegram bot."
-msgstr "通过 Telegram 机器人发送告警和恢复通知。"
-
 msgid "Telegram bot token"
 msgstr "Telegram 机器人 Token"
 
 msgid "Telegram chat ID"
 msgstr "Telegram 会话 ID"
-
-msgid "WeCom group bot notifications"
-msgstr "企业微信群机器人通知"
-
-msgid "Send warnings and recoveries through a WeCom group bot webhook (消息推送)."
-msgstr "通过企业微信群机器人 Webhook（消息推送）发送告警和恢复通知。"
-
-msgid "WeCom webhook URL"
-msgstr "企业微信 Webhook URL"
-
-msgid "Email notifications"
-msgstr "邮件通知"
-
-msgid "Send warnings and recoveries by email. Requires the mbsmtp helper."
-msgstr "通过邮件发送告警和恢复通知。需要安装 mbsmtp 辅助程序。"
-
-msgid "SMTP server"
-msgstr "SMTP 服务器"
-
-msgid "SMTP port"
-msgstr "SMTP 端口"
-
-msgid "SMTP security"
-msgstr "SMTP 安全方式"
-
-msgid "STARTTLS"
-msgstr "STARTTLS"
-
-msgid "SMTPS (implicit TLS)"
-msgstr "SMTPS（隐式 TLS）"
-
-msgid "SMTP username"
-msgstr "SMTP 用户名"
-
-msgid "SMTP password"
-msgstr "SMTP 密码"
 
 msgid "From address"
 msgstr "发件地址"
@@ -615,11 +531,164 @@ msgstr "发件地址"
 msgid "To address"
 msgstr "收件地址"
 
-msgid "Generic webhook URL"
-msgstr "通用 Webhook URL"
+msgid "Telegram"
+msgstr "Telegram"
 
-msgid "Optional. POSTs the alert JSON payload to this URL using curl, BusyBox wget, or uclient-fetch. Leave empty to disable."
-msgstr "可选。使用 curl、BusyBox wget 或 uclient-fetch 将告警 JSON 负载 POST 到该地址。留空则禁用。"
+msgid "WeCom Group Bot"
+msgstr "企业微信群机器人"
 
-msgid "Send warnings and recoveries through a sendmail-compatible helper (mbsmtp or msmtp). Configure SMTP servers and credentials in the helper configuration."
-msgstr "通过兼容 sendmail 的辅助程序（mbsmtp 或 msmtp）发送告警和恢复通知。SMTP 服务器和凭据请在辅助程序配置中设置。"
+msgid "Email"
+msgstr "邮件"
+
+msgid "Add channel"
+msgstr "添加渠道"
+
+msgid "Alert Behavior"
+msgstr "告警行为"
+
+msgid "Background Service"
+msgstr "后台服务"
+
+msgid "Channel Test"
+msgstr "渠道测试"
+
+msgid "Chat ID"
+msgstr "Chat ID"
+
+msgid "Configure one or more notification channels. Disabled channels are not used."
+msgstr "配置一个或多个通知渠道。已停用的渠道不会发送通知。"
+
+msgid "Disable"
+msgstr "禁用"
+
+msgid "Disabled"
+msgstr "已禁用"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Generic Webhook"
+msgstr "通用 Webhook"
+
+msgid "Generic webhook URL, or WeCom group bot webhook URL."
+msgstr "通用 Webhook 地址，或企业微信群机器人 Webhook 地址。"
+
+msgid "Life Thresholds"
+msgstr "寿命阈值"
+
+msgid "NAND / UBI Thresholds"
+msgstr "NAND / UBI 阈值"
+
+msgid "Not configured"
+msgstr "未配置"
+
+msgid "Notification Channel"
+msgstr "通知渠道"
+
+msgid "Notification Channels"
+msgstr "通知渠道"
+
+msgid "Notification channel not found. Save and apply the configuration first."
+msgstr "未找到通知渠道。请先保存并应用配置。"
+
+msgid "Parameters"
+msgstr "参数"
+
+msgid "Rated P/E cycles and bad-block ratio thresholds for NAND and UBI devices."
+msgstr "NAND 与 UBI 设备的额定 P/E 次数和坏块占比阈值。"
+
+msgid "Temperature Thresholds"
+msgstr "温度阈值"
+
+msgid "Test"
+msgstr "测试"
+
+msgid "Test notification failed."
+msgstr "测试通知发送失败。"
+
+msgid "Test notification sent successfully."
+msgstr "测试通知发送成功。"
+
+msgid "Type"
+msgstr "类型"
+
+msgid "Usage Thresholds"
+msgstr "使用率阈值"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Thresholds"
+msgstr "阈值"
+
+msgid "Alerts"
+msgstr "告警"
+
+msgid "Script"
+msgstr "脚本"
+
+msgid "Script path"
+msgstr "脚本路径"
+
+msgid "Testing..."
+msgstr "测试中..."
+
+msgid "Monitoring"
+msgstr "监控"
+
+msgid "Run one complete check now using the saved configuration, including threshold evaluation and real notification delivery. Unsaved changes are not used; save and apply first."
+msgstr "使用已保存的配置立即执行一次完整检查，包括阈值判断和真实通知发送；不会使用未保存的修改，请先保存并应用。"
+
+msgid "Test Result"
+msgstr "测试结果"
+
+msgid "Check failed: unable to complete the storage health check."
+msgstr "检查失败：无法完成存储健康检查。"
+
+msgid "Check completed: no alerts required; no notification was sent."
+msgstr "检查完成：未发现需要告警的问题，未发送通知。"
+
+msgid "Check completed: alerts required, but the repeat interval has not elapsed; no notification was sent."
+msgstr "检查完成：发现需要告警的问题，仍在重复通知间隔内，本次未发送。"
+
+msgid "Check completed: alerts required, but notification delivery failed."
+msgstr "检查完成：发现需要告警的问题，但通知发送失败。"
+
+msgid "Check completed: %s alert(s) found (%s); notifications were sent."
+msgstr "检查完成：发现 %s 条告警（%s级别），通知已发送。"
+
+msgid "Check completed: storage has recovered; recovery notification was sent."
+msgstr "检查完成：存储已恢复正常，恢复通知已发送。"
+
+msgid "Check completed: storage has recovered, but the recovery notification failed."
+msgstr "检查完成：存储已恢复正常，但恢复通知发送失败。"
+
+msgid "Alert Count"
+msgstr "告警数量"
+
+msgid "Repeat notification interval (seconds)"
+msgstr "重复通知间隔（秒）"
+
+msgid "When disabled, the background service does not start; the status page and Test remain available."
+msgstr "关闭后不会启动后台服务，仍可查看状态页并使用测试。"
+
+msgid "Token configured"
+msgstr "Token 已配置"
+
+msgid "Token missing"
+msgstr "Token 未配置"
+
+msgid "NAND rated P/E cycles"
+msgstr "NAND 额定 P/E 次数"
+
+msgid "Check completed: alerts required, but no notification channels are enabled; no notification was sent."
+msgstr "检查完成：发现需要告警的问题，但没有启用的通知渠道，未发送通知。"
+
+msgid "Devices"
+msgstr "设备"
+
+msgid "Executed on alerts with arguments: level, message, and path to the full JSON file."
+msgstr "告警时执行，参数依次为：告警级别、消息、包含完整 JSON 的文件路径。"

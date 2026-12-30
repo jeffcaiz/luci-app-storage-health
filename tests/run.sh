@@ -84,7 +84,7 @@ fi
 
 run sh -c 'test -x /usr/libexec/storage-health && test -f /usr/share/ucode/storage-health/storage-health.uc && test -f /etc/config/storage-health'
 run sh -c 'test -f /usr/share/luci/menu.d/luci-app-storage-health.json && test -f /usr/share/rpcd/acl.d/luci-app-storage-health.json'
-run sh -c 'test -f /www/luci-static/resources/view/storage-health/status.js && test -f /www/luci-static/resources/view/storage-health/settings.js'
+run sh -c 'test -f /www/luci-static/resources/view/storage-health/status.js && test -f /www/luci-static/resources/view/storage-health/devices.js && test -f /www/luci-static/resources/view/storage-health/alert.js && test -f /www/luci-static/resources/view/storage-health/monitor.js && test -f /www/luci-static/resources/storage-health/settings-common.js'
 
 docker cp tests/fixtures/make_fixture.sh "$name:/tmp/make_fixture.sh"
 docker cp tests/fixtures/fake-smartctl "$name:/tmp/fake-smartctl"
@@ -102,6 +102,7 @@ docker cp tests/fixtures/fixture-wrapper "$name:/usr/libexec/storage-health"
 run chmod 0755 /usr/libexec/storage-health
 run sh /tmp/make_fixture.sh /tmp/fixture
 docker cp tests/fixtures/ui_config "$name:/etc/config/storage-health"
+run sh -c 'printf "ok\n" > /www/test-hook; printf "ok2\n" > /www/test-hook2'
 
 docker exec -d "$name" ubusd
 sleep 1
@@ -119,7 +120,8 @@ if [ "${SKIP_UI:-0}" != "1" ]; then
 		run uci set luci.languages.zh_cn='简体中文'
 		run uci set luci.main.lang='zh_cn'
 		run uci commit luci
-		run sh -c 'rm -f /tmp/luci-indexcache.*; killall -HUP rpcd 2>/dev/null || true'
+		run sh -c 'rm -rf /tmp/storage-health; rm -f /tmp/luci-indexcache.*; killall -HUP rpcd 2>/dev/null || true'
+		docker cp tests/fixtures/ui_config "$name:/etc/config/storage-health"
 		sleep 1
 		NODE_PATH="${NODE_PATH:-/tmp/pw/node_modules}" node tests/e2e.cjs --zh
 	fi

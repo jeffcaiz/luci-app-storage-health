@@ -227,6 +227,39 @@ function fmt_capacity(bytes) {
 	return sprintf('%.0f GB', best);
 }
 
+function channel_str(s, key) {
+	let v = s[key];
+	return v == null ? '' : trim('' + v);
+}
+
+function read_uci_channels(cursor) {
+	let channels = [];
+	if (cursor == null)
+		return channels;
+	try {
+		cursor.foreach(CONFIG_NAME, 'channel', function(s) {
+			let id = s['.name'] != null ? ('' + s['.name']) : '';
+			let type = lc(channel_str(s, 'type'));
+			if (type != 'webhook' && type != 'telegram' && type != 'wecom' && type != 'email' && type != 'script')
+				return;
+			let ch = { id: id, type: type, enabled: parse_bool(s.enabled, true) };
+			if (type == 'telegram') {
+				ch.token = channel_str(s, 'token');
+				ch.chat_id = channel_str(s, 'chat_id');
+			} else if (type == 'email') {
+				ch.from = channel_str(s, 'from');
+				ch.to = channel_str(s, 'to');
+			} else if (type == 'script') {
+				ch.path = channel_str(s, 'path');
+			} else {
+				ch.url = channel_str(s, 'url');
+			}
+			channels[length(channels)] = ch;
+		});
+	} catch (e) {}
+	return channels;
+}
+
 function load_config() {
 	let c = {
 		enabled: true,
@@ -241,16 +274,7 @@ function load_config() {
 		nand_bad_ratio_warn: 2,
 		nand_bad_ratio_crit: 5,
 		repeat_interval: 86400,
-		webhook_url: '',
-		notify_telegram: false,
-		telegram_bot_token: '',
-		telegram_chat_id: '',
-		notify_wecom: false,
-		wecom_webhook_url: '',
-		notify_email: false,
-		email_from: '',
-		email_to: '',
-		notify_script: '',
+		channels: [],
 		notify_recovery: true
 	};
 	let cursor = null;
@@ -311,27 +335,7 @@ function load_config() {
 	if (c.repeat_interval < 60)
 		c.repeat_interval = 60;
 
-	let webhook = get('webhook_url');
-	c.webhook_url = webhook == null ? '' : trim('' + webhook);
-
-	c.notify_telegram = parse_bool(get('notify_telegram'), false);
-	let tg_token = get('telegram_bot_token');
-	c.telegram_bot_token = tg_token == null ? '' : trim('' + tg_token);
-	let tg_chat = get('telegram_chat_id');
-	c.telegram_chat_id = tg_chat == null ? '' : trim('' + tg_chat);
-
-	c.notify_wecom = parse_bool(get('notify_wecom'), false);
-	let wecom = get('wecom_webhook_url');
-	c.wecom_webhook_url = wecom == null ? '' : trim('' + wecom);
-
-	c.notify_email = parse_bool(get('notify_email'), false);
-	let mail_from = get('email_from');
-	c.email_from = mail_from == null ? '' : trim('' + mail_from);
-	let mail_to = get('email_to');
-	c.email_to = mail_to == null ? '' : trim('' + mail_to);
-
-	let script = get('notify_script');
-	c.notify_script = script == null ? '' : trim('' + script);
+	c.channels = read_uci_channels(cursor);
 	c.notify_recovery = parse_bool(get('notify_recovery'), true);
 
 	return c;
@@ -1814,8 +1818,8 @@ function http_post_json(url, body_file, response_file) {
 	return { ok: false, error: 'HTTP request failed (exit ' + r.rc + '): ' + trim(r.output), response: response };
 }
 
-function send_webhook(cfg, payload_file) {
-	let url = cfg.webhook_url;
+function send_webhook(ch, payload_file) {
+	let url = ch.url != null ? ch.url : '';
 	if (url == '' || (substr(url, 0, 7) != 'http://' && substr(url, 0, 8) != 'https://'))
 		return { ok: false, error: 'Generic webhook URL must start with http:// or https://' };
 	let r = http_post_json(url, payload_file, STATE_DIR + '/response.json');
@@ -1824,16 +1828,16 @@ function send_webhook(cfg, payload_file) {
 	return { ok: true, error: '' };
 }
 
-function send_telegram(cfg, text) {
-	if (cfg.telegram_bot_token == '' || cfg.telegram_chat_id == '')
+function send_telegram(ch, text) {
+	if (ch.token == '' || ch.chat_id == '')
 		return { ok: false, error: 'Telegram bot token and chat ID are required' };
 	let body_file = STATE_DIR + '/telegram.json';
 	let response_file = STATE_DIR + '/response.json';
 	fs.writefile(body_file, sprintf('%J\n', {
-		chat_id: cfg.telegram_chat_id,
+		chat_id: ch.chat_id,
 		text: text
 	}));
-	let url = 'https://api.telegram.org/bot' + cfg.telegram_bot_token + '/sendMessage';
+	let url = 'https://api.telegram.org/bot' + ch.token + '/sendMessage';
 	let r = http_post_json(url, body_file, response_file);
 	if (!r.ok)
 		return { ok: false, error: 'Telegram: ' + r.error };
@@ -1847,8 +1851,8 @@ function send_telegram(cfg, text) {
 	return { ok: false, error: 'Telegram API error: ' + msg };
 }
 
-function send_wecom(cfg, text) {
-	let url = cfg.wecom_webhook_url;
+function send_wecom(ch, text) {
+	let url = ch.url != null ? ch.url : '';
 	if (url == '' || (substr(url, 0, 7) != 'http://' && substr(url, 0, 8) != 'https://'))
 		return { ok: false, error: 'WeCom webhook URL must start with http:// or https://' };
 	let content = text;
@@ -1894,14 +1898,14 @@ function clean_header(value) {
 	return trim(join(' ', split('' + value, /\r|\n/)));
 }
 
-function send_email(cfg, payload, text) {
+function send_email(ch, payload, text) {
 	let helper = find_mail_helper();
 	if (helper == null)
 		return { ok: false, error: 'No sendmail-compatible mail helper found (install mbsmtp-mta or msmtp-mta)' };
-	let to = clean_header(cfg.email_to);
+	let to = clean_header(ch.to != null ? ch.to : '');
 	if (to == '')
 		return { ok: false, error: 'Email recipient address is required' };
-	let from = clean_header(cfg.email_from);
+	let from = clean_header(ch.from != null ? ch.from : '');
 	let subject = clean_header(email_subject(payload));
 	let mail_file = STATE_DIR + '/mail.eml';
 	let lines = [];
@@ -1926,14 +1930,29 @@ function send_email(cfg, payload, text) {
 }
 
 function send_notify_script(script, level, message, payload_file) {
-	if (substr(script, 0, 1) != '/')
-		return { ok: false, error: 'notify_script must be an absolute path' };
+	if (script == '' || substr(script, 0, 1) != '/')
+		return { ok: false, error: 'Script path must be an absolute path' };
 	if (fs.access(script, 'x') !== true)
-		return { ok: false, error: 'notify_script not found or not executable: ' + script };
+		return { ok: false, error: 'Script not found or not executable: ' + script };
 	let r = run_cmd(shq(script) + ' ' + shq(level) + ' ' + shq(message) + ' ' + shq(payload_file) + ' 2>&1');
 	if (r.rc == 0)
 		return { ok: true, error: '' };
-	return { ok: false, error: 'notify_script failed (exit ' + r.rc + '): ' + trim(r.output) };
+	return { ok: false, error: 'Script failed (exit ' + r.rc + '): ' + trim(r.output) };
+}
+
+
+function send_channel(ch, payload, payload_file, text) {
+	if (ch.type == 'webhook')
+		return send_webhook(ch, payload_file);
+	if (ch.type == 'telegram')
+		return send_telegram(ch, text);
+	if (ch.type == 'wecom')
+		return send_wecom(ch, text);
+	if (ch.type == 'email')
+		return send_email(ch, payload, text);
+	if (ch.type == 'script')
+		return send_notify_script(ch.path, payload.level, payload.message, payload_file);
+	return { ok: false, error: 'Unknown channel type: ' + ch.type };
 }
 
 function send_notifications(cfg, level, message, res) {
@@ -1943,7 +1962,12 @@ function send_notifications(cfg, level, message, res) {
 	let errors = [];
 	let payload = null;
 	let payload_file = WEBHOOK_FILE;
-	let has_channel = cfg.webhook_url != '' || cfg.notify_telegram || cfg.notify_wecom || cfg.notify_email || cfg.notify_script != '';
+	let enabled_channels = [];
+	for (let i = 0; i < length(cfg.channels); i++) {
+		if (cfg.channels[i].enabled)
+			enabled_channels[length(enabled_channels)] = cfg.channels[i];
+	}
+	let has_channel = length(enabled_channels) > 0;
 
 	if (has_channel) {
 		ensure_state_dir();
@@ -1953,50 +1977,19 @@ function send_notifications(cfg, level, message, res) {
 
 	let text = payload != null ? build_notification_text(payload) : '';
 
-	if (cfg.webhook_url != '') {
-		let r = send_webhook(cfg, payload_file);
+	for (let i = 0; i < length(enabled_channels); i++) {
+		let ch = enabled_channels[i];
+		let r = send_channel(ch, payload, payload_file, text);
 		if (!r.ok) {
 			delivered = false;
-			errors[length(errors)] = r.error;
-		}
-	}
-
-	if (cfg.notify_telegram) {
-		let r = send_telegram(cfg, text);
-		if (!r.ok) {
-			delivered = false;
-			errors[length(errors)] = r.error;
-		}
-	}
-
-	if (cfg.notify_wecom) {
-		let r = send_wecom(cfg, text);
-		if (!r.ok) {
-			delivered = false;
-			errors[length(errors)] = r.error;
-		}
-	}
-
-	if (cfg.notify_email) {
-		let r = send_email(cfg, payload, text);
-		if (!r.ok) {
-			delivered = false;
-			errors[length(errors)] = r.error;
-		}
-	}
-
-	if (cfg.notify_script != '') {
-		let r = send_notify_script(cfg.notify_script, level, message, payload_file);
-		if (!r.ok) {
-			delivered = false;
-			errors[length(errors)] = r.error;
+			errors[length(errors)] = ch.type + ' (' + ch.id + '): ' + r.error;
 		}
 	}
 
 	if (length(errors) > 0)
 		send_syslog('warning', 'Failed to send notification: ' + join('; ', errors));
 
-	return { delivered: delivered, errors: errors };
+	return { delivered: delivered, errors: errors, channels: length(enabled_channels) };
 }
 
 function run_check(cfg) {
@@ -2016,6 +2009,8 @@ function run_check(cfg) {
 	let delivered = true;
 	let message = '';
 	let notify_kind = 'none';
+	let notified_channels = 0;
+	let notify_errors = [];
 
 	if (send_level == 'warning' || send_level == 'critical') {
 		let due = needs_retry || prev_level != send_level || prev_sig != sig || last_sent == 0 ||
@@ -2026,6 +2021,8 @@ function run_check(cfg) {
 			attempted = true;
 			let nr = send_notifications(cfg, send_level, message, res);
 			delivered = nr.delivered;
+			notified_channels = nr.channels;
+			notify_errors = nr.errors;
 		}
 	} else if ((prev_level == 'warning' || prev_level == 'critical') && cfg.notify_recovery) {
 		message = 'All storage devices have returned to normal.';
@@ -2033,6 +2030,8 @@ function run_check(cfg) {
 		attempted = true;
 		let nr = send_notifications(cfg, 'recovery', message, res);
 		delivered = nr.delivered;
+		notified_channels = nr.channels;
+		notify_errors = nr.errors;
 	}
 
 	let nst = {
@@ -2064,9 +2063,29 @@ function run_check(cfg) {
 		attempted: attempted,
 		delivered: delivered,
 		level: attempted ? notify_kind : '',
-		message: message
+		message: message,
+		channels: attempted ? notified_channels : 0,
+		errors: attempted ? notify_errors : []
 	};
 	return res;
+}
+
+function test_channel(cfg, section_id) {
+	let ch = null;
+	for (let i = 0; i < length(cfg.channels); i++) {
+		if (cfg.channels[i].id == section_id) {
+			ch = cfg.channels[i];
+			break;
+		}
+	}
+	if (ch == null)
+		return { ok: false, error: 'Channel not found: ' + section_id };
+	ensure_state_dir();
+	let payload = build_payload({ alerts: [] }, 'warning', 'Test notification from Storage Health.');
+	fs.writefile(WEBHOOK_FILE, sprintf('%J\n', payload));
+	let text = build_notification_text(payload);
+	let r = send_channel(ch, payload, WEBHOOK_FILE, text);
+	return { ok: r.ok, error: r.error };
 }
 
 try {
@@ -2078,6 +2097,9 @@ try {
 	} else if (action == 'check') {
 		let res = run_check(cfg);
 		printf('%J\n', res);
+	} else if (action == 'test-channel') {
+		let sid = (ARGV && ARGV[1]) ? ('' + ARGV[1]) : '';
+		printf('%J\n', test_channel(cfg, sid));
 	} else {
 		printf('%J\n', { ok: false, error: 'invalid_action', message: 'Unknown action: ' + action });
 	}

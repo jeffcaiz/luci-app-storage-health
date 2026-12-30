@@ -321,6 +321,23 @@ function alertText(a, fallbackDevice) {
 	return a.text || '';
 }
 
+function ensurePageTitle() {
+	var main = document.getElementById('maincontent');
+	if (!main)
+		return;
+	var title = document.getElementById('sh-page-title');
+	if (!title) {
+		title = E('h2', { 'id': 'sh-page-title', 'name': 'content' }, _('Storage'));
+		var tabmenu = document.getElementById('tabmenu');
+		if (tabmenu && tabmenu.parentNode === main)
+			main.insertBefore(title, tabmenu);
+		else
+			main.insertBefore(title, main.firstChild);
+	} else {
+		title.textContent = _('Storage');
+	}
+}
+
 return view.extend({
 	load: function() {
 		return this.fetchHealth();
@@ -352,13 +369,11 @@ return view.extend({
 
 	render: function(data) {
 		var self = this;
-		var updated = (data && data.generated_at) ? _('Updated %s').format(fmtTime(data.generated_at)) : '';
-		var updatedNode = E('div', { 'class': 'fm-toolbar-info' }, updated);
+		ensurePageTitle();
 		var contentNode = E('div');
 
 		var applyData = function(next) {
 			next = next || {};
-			updatedNode.textContent = next.generated_at ? _('Updated %s').format(fmtTime(next.generated_at)) : '';
 			dom.content(contentNode, self.renderContent(next));
 		};
 		applyData(data || {});
@@ -375,31 +390,6 @@ return view.extend({
 
 		return E('div', { 'class': 'fm-page' }, [
 			E('link', { 'rel': 'stylesheet', 'href': L.resource('view/storage-health/status.css') }),
-			E('div', { 'class': 'fm-toolbar' }, [
-				updatedNode,
-				E('div', { 'class': 'fm-toolbar-actions' }, [
-					E('button', {
-						'class': 'btn cbi-button cbi-button-action',
-						'click': function(ev) {
-							ev.preventDefault();
-							var btn = ev.currentTarget;
-							if (btn.disabled)
-								return;
-							btn.disabled = true;
-							btn.textContent = _('Checking...');
-							fs.exec('/usr/libexec/storage-health', ['check']).then(function() {
-								return self.fetchHealth();
-							}).catch(function() {
-								return self.fetchHealth();
-							}).then(function(next) {
-								btn.disabled = false;
-								btn.textContent = _('Check Alerts Now');
-								applyData(next || {});
-							});
-						}
-					}, _('Check Alerts Now'))
-				])
-			]),
 			contentNode
 		]);
 	},
@@ -467,7 +457,7 @@ return view.extend({
 		var rows = [
 			this.tableRow(_('Overall Status'), [statusLabel(level)]),
 			this.tableRow(_('Storage Devices'), String(overall.device_count || 0)),
-			this.tableRow(_('Alerts'), String(overall.alert_count || 0)),
+			this.tableRow(_('Alert Count'), String(overall.alert_count || 0)),
 			this.tableRow(_('Last Alert'), lastAlert)
 		];
 		return E('div', { 'class': 'cbi-section' }, [

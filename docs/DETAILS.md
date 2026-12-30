@@ -106,7 +106,7 @@ Attention is shown in the UI only; warning and critical trigger external notific
 - The `Normal` badge on a device card means every supported check for that device type is within thresholds. It is not derived from the Life Used Estimate bar alone; the bar is a separate wear summary.
 - Metric rows shown on a card are the monitored indicators for that device type; there is no separate hover list. A problematic metric row is marked directly with a colored `!` next to its value (blue attention, amber warning, red critical).
 - The `Overall Status` badge in Overview uses the highest severity across all devices; any device alert raises the overall status.
-- The status view uses LuCI's native `poll` module for automatic refresh and the header refresh/pause indicator; the toolbar keeps only `Check Alerts Now`.
+- The status view uses LuCI's native `poll` module for automatic refresh and the header refresh/pause indicator; there is no manual check button on the status page. The `Storage` page title is shown above the top-level tabs, and a one-shot full check is available on the **Monitoring** tab via **Test**.
 - Known coverage gaps: eMMC/NAND temperature is not collected; MTD/NOR filesystem usage is not checked; HDD usage is not checked and wear is unavailable unless firmware reports it; SMART disks are only checked when `smartmontools` is installed.
 
 ## Alerting
@@ -118,15 +118,30 @@ Attention is shown in the UI only; warning and critical trigger external notific
   - Generic webhook: raw alert JSON POST using `curl`, BusyBox `wget`, or `uclient-fetch`
   - Telegram Bot API (`sendMessage`)
   - WeCom group bot webhook (`msgtype: text`)
-  - Email through the optional `mbsmtp` helper
-  - Notification script: absolute path executed with arguments `level message json_file`
+  - Email through an optional sendmail-compatible helper (`mbsmtp` or `msmtp`)
+  - Script channel: absolute path executed with arguments `level message json_file`
 - Generic webhook treats any successful HTTP response as delivery; Telegram and WeCom validate the API response (`ok` / `errcode`).
 - Alert state lives in `/tmp/storage-health/state.json`; no flash writes are made.
 - Deduplication uses an alert signature (level + device + code). Active alerts repeat every `repeat_interval` seconds.
 - Delivery failures set `needs_retry` and are retried on the next check.
 - When all alerts clear, a single `recovery` notification is sent if `notify_recovery` is enabled.
 
+## Configuration UI
+
+**Status → Storage** exposes four parallel top-level tabs:
+
+- **Status**: health overview, device cards, and current alerts.
+- **Thresholds**: Life, Usage, Temperature, and NAND/UBI threshold sections.
+- **Alerts**: Alert Behavior (repeat notification interval, recovery notification) and the Notification Channels list.
+- **Monitoring**: Background Service section with the service switch and check interval, plus a separate **Test** section.
+
+Notification Channels uses a table with Type and Parameters columns and row actions **Test**, **Enable/Disable**, **Edit**, and **Delete**. Adding or editing a channel opens a modal whose visible fields depend on the selected type (`webhook`, `telegram`, `wecom`, `email`, or `script`). Add, edit, enable/disable, and delete changes are staged by the LuCI form and take effect after **Save & Apply**. The row **Test** action sends a test message immediately using the last saved channel configuration, so save and apply a new or edited channel before testing it.
+
+The **Monitoring → Test** section runs one complete check with the saved configuration, including threshold evaluation and real notification delivery. It explicitly does not use unsaved form values; save and apply changes first. The result notification reports whether alerts were required, which alert level was found, whether a notification was sent, and whether delivery failed.
+
 ## Configuration (`/etc/config/storage-health`)
+
+### Main section (`config storage-health 'main'`)
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -142,17 +157,32 @@ Attention is shown in the UI only; warning and critical trigger external notific
 | `nand_bad_ratio_warn` | `2` | NAND/UBI bad block ratio warning threshold (%) |
 | `nand_bad_ratio_crit` | `5` | NAND/UBI bad block ratio critical threshold (%) |
 | `repeat_interval` | `86400` | Minimum interval before repeating an active alert (seconds) |
-| `webhook_url` | empty | Generic webhook URL; receives the raw alert JSON payload |
-| `notify_telegram` | `0` | Enable Telegram notifications |
-| `telegram_bot_token` | empty | Telegram Bot API token |
-| `telegram_chat_id` | empty | Telegram chat ID (user, group, or channel) |
-| `notify_wecom` | `0` | Enable WeCom group bot notifications |
-| `wecom_webhook_url` | empty | WeCom group bot webhook URL |
-| `notify_email` | `0` | Enable email notifications |
-| `email_from` | empty | Sender address; empty uses the helper's configured account |
-| `email_to` | empty | Recipient address (comma-separated list supported) |
-| `notify_script` | empty | Absolute path of notification script; empty disables it |
 | `notify_recovery` | `1` | Send a recovery notification when alerts return to normal |
+
+### Notification channels (`config channel '<id>'`)
+
+Each notification channel is a separate `channel` section:
+
+```uci
+config channel 'telegram1'
+	option type 'telegram'
+	option enabled '1'
+	option token '123456:ABC...'
+	option chat_id '-1001234567890'
+```
+
+| Option | Description |
+| --- | --- |
+| `type` | `webhook`, `telegram`, `wecom`, `email`, or `script` |
+| `enabled` | `1` enables the channel, `0` disables it (default `1`) |
+| `url` | Generic webhook URL or WeCom group bot webhook URL |
+| `token` | Telegram Bot API token |
+| `chat_id` | Telegram chat ID (user, group, or channel) |
+| `from` | Email sender address; empty uses the helper's configured account |
+| `to` | Email recipient address (comma-separated list supported) |
+| `path` | Absolute script path for `script` channels |
+
+Upgrading from v0.1.1 migrates the former flat notification options (`webhook_url`, `notify_telegram`, `notify_wecom`, `notify_email`, and their parameters) into named channel sections (`webhook1`, `telegram1`, `wecom1`, `email1`) during first boot. A former `notify_script` option is migrated into a named `script1` channel and removed from the main section.
 
 ## Notification channels
 
@@ -160,9 +190,9 @@ Attention is shown in the UI only; warning and critical trigger external notific
 - **Telegram**: posts `{"chat_id":"...","text":"..."}` to `https://api.telegram.org/bot<token>/sendMessage` and checks `ok: true` in the response.
 - **WeCom group bot**: posts `{"msgtype":"text","text":{"content":"..."}}` to the configured webhook URL and checks `errcode: 0`.
 - **Email**: uses a sendmail-compatible helper in sendmail mode (message on stdin, `-t`, optional `-f from`). It discovers `/usr/sbin/sendmail`, `/usr/lib/sendmail`, `mbsmtp`, `msmtp`, or `sendmail` in `PATH`. Install either `mbsmtp-mta` / `msmtp-mta` (which provide the `sendmail` symlink) or the base `mbsmtp` / `msmtp` binary, and configure SMTP server, TLS, and credentials in `/etc/mbsmtprc` or `/etc/msmtprc`. The helper is optional and is not a dependency of this package.
-- **Notification script**: receives `level`, `message`, and the path to a JSON payload file. The JSON payload is app-specific (not a universal webhook standard); it is intended for scripts and custom integrations.
+- **Script channel**: executes an absolute path with arguments `level`, `message`, and the path to a JSON payload file. The JSON payload is app-specific (not a universal webhook standard); it is intended for scripts and custom integrations.
 
-Generic webhook and script payload example:
+Generic webhook and script channel payload example:
 
 ```json
 {
@@ -188,15 +218,24 @@ Generic webhook and script payload example:
 
 `level` is `warning`, `critical`, or `recovery`. Backend text messages are English; the LuCI status page localizes alert text using `code` and `params`.
 
-## Notification script
+## Script channel
 
-Configure `notify_script` as an absolute executable path:
+Add a channel with `type 'script'` and an absolute executable path:
+
+```uci
+config channel 'script1'
+	option type 'script'
+	option enabled '1'
+	option path '/path/to/script'
+```
+
+The script receives `level`, `message`, and the JSON payload file path:
 
 ```sh
 /path/to/script "warning" "Alert message" "/tmp/storage-health/webhook.json"
 ```
 
-Use the script hook for unsupported services such as Bark, DingTalk, Feishu, Server酱, ntfy, or Gotify.
+Use the script channel for unsupported services such as Bark, DingTalk, Feishu, Server酱, ntfy, or Gotify.
 
 ## Internationalization
 
