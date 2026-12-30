@@ -1407,7 +1407,12 @@ function smart_result_kind(data) {
 	if (data.smart_status != null || data.nvme_smart_health_information_log != null ||
 		(data.ata_smart_attributes != null && length(data.ata_smart_attributes.table) > 0))
 		return 'payload';
-	let pm = data.power_mode != null ? lc('' + data.power_mode) : '';
+	let pm = data.power_mode;
+	if (type(pm) == 'object')
+		pm = pm.name;
+	if (type(pm) != 'string')
+		return null;
+	pm = lc(pm);
 	return (pm == 'standby' || pm == 'sleep' || pm == 'idle') ? pm : null;
 }
 

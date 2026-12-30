@@ -583,14 +583,19 @@ chmod +x /usr/bin/wget""")
     write_fixture("/proc/mounts", "/dev/sda1 /data ext4 rw 0 0")
     dexec("echo '/data 900000 450000' >/tmp/fake-df.map")
     baseline = read_state()["baseline"]["smart"]["sda"]
-    for mode in ("STANDBY", "Sleep", "idle"):
+    for mode, expected in (
+        ({"ata_value": 0, "name": "STANDBY"}, "standby"),  # smartctl 7.5
+        ("STANDBY", "standby"),
+        ("Sleep", "sleep"),
+        ("idle", "idle"),
+    ):
         dexec("cat >/tmp/sat-response.json; : >/tmp/sat-probes.log",
               input_text=json.dumps({"power_mode": mode}))
         data = helper("check" if mode == "STANDBY" else "status")
         assert data["overall"]["device_count"] == 6, data["overall"]
         disk = device_by_id(data, "smart:sda")
         assert disk["standby"] is True and disk["note_code"] == "smart_standby", disk
-        assert disk["note_arg"] == mode.lower() and disk["model"] == "Kingston A400"
+        assert disk["note_arg"] == expected and disk["model"] == "Kingston A400"
         assert disk["health_level"] == "normal" and not disk["alerts"], disk
         assert disk["fs_usage_percent"] == 50 and disk["fs_usage_mountpoint"] == "/data"
         assert all(disk[k] is None for k in (
